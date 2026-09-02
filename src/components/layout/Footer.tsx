@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BRAND, CONTACT, SOCIALS, NAV_LINKS } from "@/constants";
 import { Container, Button } from "@/components/ui";
+import { DeveloperCredits } from "@/components/layout/DeveloperCredits";
 import { FaInstagram, FaTiktok, FaWhatsapp, FaPhone, FaMapMarkerAlt } from "react-icons/fa";
 
 export function Footer() {
@@ -108,6 +109,7 @@ export function Footer() {
               Developed with love in Ghana by Dromor Narh. 🇬🇭
             </p>
           </div>
+          <DeveloperCredits />
         </div>
       </Container>
     </footer>
