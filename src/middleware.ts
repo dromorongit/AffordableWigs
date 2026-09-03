@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "@/lib/mongodb";
-import Settings from "@/models/Settings";
+import { MongoClient } from "mongodb";
 
 let maintenanceModeCache: { value: boolean; timestamp: number } | null = null;
 const CACHE_DURATION = 30000;
+
+let mongoClientPromise: Promise<MongoClient> | null = null;
 
 async function getMaintenanceMode(): Promise<boolean> {
   const now = Date.now();
@@ -13,18 +14,27 @@ async function getMaintenanceMode(): Promise<boolean> {
   }
 
   try {
-    const connected = await connectDB();
-    if (!connected) {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) {
       return false;
     }
 
-    const doc = await Settings.findOne({ key: "maintenanceMode" }).lean().exec();
+    if (!mongoClientPromise) {
+      const client = new MongoClient(uri);
+      mongoClientPromise = client.connect();
+    }
+
+    const client = await mongoClientPromise;
+    const db = client.db();
+    const doc = await db.collection("settings").findOne({ key: "maintenanceMode" });
     const value = doc ? Boolean(doc.value) : false;
 
     maintenanceModeCache = { value, timestamp: now };
     return value;
   } catch (error) {
     console.error("Failed to load maintenance mode:", error);
+    // Reset connection on error to allow retry on next request
+    mongoClientPromise = null;
     return false;
   }
 }
