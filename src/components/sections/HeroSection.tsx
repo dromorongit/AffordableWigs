@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { BRAND, CONTACT } from "@/constants";
 import { Container, Button, Section } from "@/components/ui";
 
@@ -88,10 +89,12 @@ export function HeroSection() {
             {/* Image/Visual Content */}
             <div className="order-1 lg:order-2 relative">
               <div className="relative aspect-[4/5] max-w-lg mx-auto">
-                <img
+                <Image
                   src="/images/profile.jpg"
                   alt="Premium wigs and hair extensions"
-                  className="w-full h-full object-cover rounded-premium-lg shadow-xl"
+                  fill
+                  priority
+                  className="object-cover rounded-premium-lg shadow-xl"
                 />
                 {/* Decorative elements */}
                 <div className="absolute -top-4 -right-4 w-24 h-24 border border-primary/30 rounded-full" />

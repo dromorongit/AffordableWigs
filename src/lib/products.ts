@@ -370,13 +370,14 @@ export async function getVisibleReviews(limit = 10) {
 /**
  * Fetch all visible reviews (for reviews page)
  */
-export async function getAllVisibleReviews() {
+export async function getAllVisibleReviews(limit = 50) {
   try {
     const connected = await ensureConnection();
     if (!connected) return [];
 
     const reviews = await Review.find({ isVisible: true })
       .sort({ createdAt: -1 })
+      .limit(limit)
       .lean()
       .exec();
 
@@ -411,11 +412,13 @@ export async function getAverageRating() {
     const connected = await ensureConnection();
     if (!connected) return 0;
 
-    const reviews = await Review.find({ isVisible: true }).lean().exec();
-    if (reviews.length === 0) return 0;
+    const result = await Review.aggregate([
+      { $match: { isVisible: true } },
+      { $group: { _id: null, avg: { $avg: "$rating" } } },
+    ]).exec();
 
-    const totalRating = reviews.reduce((sum, review) => sum + review.rating, 0);
-    return totalRating / reviews.length;
+    if (!result || result.length === 0) return 0;
+    return result[0].avg;
   } catch (error) {
     console.error("Error calculating average rating:", error);
     return 0;

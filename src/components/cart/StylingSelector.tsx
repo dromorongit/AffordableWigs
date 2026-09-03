@@ -29,8 +29,6 @@ export function StylingSelector({ value, onChange, disabled }: StylingSelectorPr
       })
       .then((data) => {
         const services = data.services || [];
-        console.log("[trace] StylingSelector fetched services length:", services.length);
-        console.log("[trace] StylingSelector fetched services:", JSON.stringify(services));
         setOptions(services);
         setLoading(false);
       })
@@ -47,9 +45,6 @@ export function StylingSelector({ value, onChange, disabled }: StylingSelectorPr
       </div>
     );
   }
-
-  console.log("[trace] StylingSelector options before JSX render:", JSON.stringify(options));
-  console.log("[trace] StylingSelector options.length before JSX render:", options.length);
 
   return (
     <div className="space-y-3">

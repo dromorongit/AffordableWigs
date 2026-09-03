@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { Container, Section } from "@/components/ui";
 import { getCategories } from "@/lib/products";
 
@@ -41,14 +42,15 @@ export async function CategoriesSection() {
                 className="group"
               >
                 <div className="relative aspect-square rounded-premium overflow-hidden transition-all duration-500 group-hover:shadow-premium-hover">
-                  {/* Category Image */}
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt={category.name}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                    />
-                  ) : (
+                   {/* Category Image */}
+                   {imageUrl ? (
+                     <Image
+                       src={imageUrl}
+                       alt={category.name}
+                       fill
+                       className="object-cover transition-transform duration-500 group-hover:scale-110"
+                     />
+                   ) : (
                     <div className="absolute inset-0 bg-gradient-to-br from-background-sand to-background-ivory" />
                   )}
                   

@@ -13,11 +13,9 @@ const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
 function getProductionSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL;
 
-  console.log("[Paystack Init DEBUG] NEXT_PUBLIC_SITE_URL raw value:", raw);
-
   if (!raw) {
     const msg = "NEXT_PUBLIC_SITE_URL is not set. Set it in Railway to https://affordablewigs-production.up.railway.app";
-    console.error("[Paystack Init DEBUG] FATAL:", msg);
+    console.error("[Payment Init] FATAL:", msg);
     throw new Error(msg);
   }
 
@@ -27,13 +25,13 @@ function getProductionSiteUrl(): string {
     raw.includes("0.0.0.0")
   ) {
     const msg = `NEXT_PUBLIC_SITE_URL points to a local address (${raw}). Set it to https://affordablewigs-production.up.railway.app in Railway.`;
-    console.error("[Paystack Init DEBUG] FATAL:", msg);
+    console.error("[Payment Init] FATAL:", msg);
     throw new Error(msg);
   }
 
   if (!raw.startsWith("https://")) {
     const msg = `NEXT_PUBLIC_SITE_URL must use https:// (got: ${raw}). Set it to https://affordablewigs-production.up.railway.app in Railway.`;
-    console.error("[Paystack Init DEBUG] FATAL:", msg);
+    console.error("[Payment Init] FATAL:", msg);
     throw new Error(msg);
   }
 
@@ -139,7 +137,6 @@ export async function POST(request: NextRequest) {
 
     const orderNumber = generateOrderNumber();
 
-    console.log("[Payment Init] Validating stock for", orderItems.length, "item(s)");
     const outOfStockItems: string[] = [];
     const insufficientStockItems: { name: string; requested: number; available: number }[] = [];
 
@@ -185,20 +182,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.log("[Payment Init] Stock validation passed for all items");
-
     const amountInKobo = Math.round(serverTotal * 100);
 
     const siteUrl = getProductionSiteUrl();
     const paystackReference = `${orderNumber}-${Date.now()}`;
     const callbackUrl = `${siteUrl}/checkout/success?reference=${encodeURIComponent(paystackReference)}&order=${encodeURIComponent(orderNumber)}`;
-
-    console.log("[Paystack Init DEBUG] siteUrl:", siteUrl);
-    console.log("[Paystack Init DEBUG] callback_url being sent to Paystack:", callbackUrl);
-    console.log("[Paystack Init DEBUG] orderNumber:", orderNumber);
-    console.log("[Paystack Init DEBUG] paystackReference:", paystackReference);
-    console.log("[Paystack Init DEBUG] amountInKobo:", amountInKobo);
-    console.log("[Paystack Init DEBUG] customer email:", customer.email);
 
     const transaction = await paystack.transaction.initialize({
       amount: amountInKobo,
@@ -219,9 +207,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    console.log("[Paystack Init DEBUG] Paystack response status:", transaction.status);
-    console.log("[Paystack Init DEBUG] Paystack response message:", transaction.message);
-
     if (!transaction.status) {
       console.error("[Paystack Init DEBUG] Paystack initialization FAILED:", transaction.message);
       return NextResponse.json(
@@ -229,10 +214,6 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
-
-    console.log("[Paystack Init DEBUG] Paystack initialization SUCCESS");
-    console.log("[Paystack Init DEBUG] authorization_url:", transaction.data.authorization_url);
-    console.log("[Paystack Init DEBUG] reference:", transaction.data.reference);
 
     await connectDB();
 
@@ -261,11 +242,6 @@ export async function POST(request: NextRequest) {
     });
 
     await newOrder.save();
-
-    console.log("[Paystack Init DEBUG] Order saved to DB:", orderNumber);
-    console.log("[Paystack Init DEBUG] Order paymentReference:", newOrder.paymentReference);
-    console.log("[Paystack Init DEBUG] Order paymentStatus:", newOrder.paymentStatus);
-    console.log("[Paystack Init DEBUG] Order subtotal:", newOrder.subtotal, "stylingTotal:", serverStylingTotal, "total:", newOrder.total);
 
     return NextResponse.json({
       success: true,

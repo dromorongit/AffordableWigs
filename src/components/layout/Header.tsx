@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { NAV_LINKS, BRAND, CONTACT, SOCIALS } from "@/constants";
@@ -18,9 +19,11 @@ export function Header() {
         <div className="flex items-center justify-between h-20">
           {/* Logo */}
           <Link href="/" className="flex items-center">
-            <img 
-              src="/images/affordablelogo.jpg" 
+            <Image
+              src="/images/affordablelogo.jpg"
               alt="Affordable Wigs Gh"
+              width={120}
+              height={64}
               className="h-16 w-auto object-contain"
             />
           </Link>

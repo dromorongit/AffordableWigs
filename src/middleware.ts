@@ -1,49 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/mongodb";
+import Settings from "@/models/Settings";
 
-// Cache for maintenance mode setting to avoid DB queries on every request
 let maintenanceModeCache: { value: boolean; timestamp: number } | null = null;
-const CACHE_DURATION = 30000; // 30 seconds
+const CACHE_DURATION = 30000;
 
-/**
- * Fetch maintenance mode from internal API with caching
- */
-async function getMaintenanceMode(request: NextRequest): Promise<boolean> {
+async function getMaintenanceMode(): Promise<boolean> {
   const now = Date.now();
 
-  // Return cached value if still valid
   if (maintenanceModeCache && (now - maintenanceModeCache.timestamp) < CACHE_DURATION) {
     return maintenanceModeCache.value;
   }
 
   try {
-    const port = process.env.PORT || 3000;
-    const internalBaseUrl = `http://localhost:${port}`;
-    const response = await fetch(`${internalBaseUrl}/api/admin/settings`, {
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      throw new Error(`API responded with ${response.status}`);
+    const connected = await connectDB();
+    if (!connected) {
+      return false;
     }
 
-    const data = await response.json();
-    const value = Boolean(data.maintenanceMode);
+    const doc = await Settings.findOne({ key: "maintenanceMode" }).lean().exec();
+    const value = doc ? Boolean(doc.value) : false;
 
-    // Update cache
     maintenanceModeCache = { value, timestamp: now };
     return value;
   } catch (error) {
-    console.error("Failed to fetch maintenance mode:", error);
-    return false; // Keep site accessible on error
+    console.error("Failed to load maintenance mode:", error);
+    return false;
   }
 }
 
-/**
- * Determine if a path should be excluded from maintenance check
- */
 function shouldExcludePath(pathname: string): boolean {
-  // Static assets and Next.js internals
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/images/") ||
@@ -53,12 +39,10 @@ function shouldExcludePath(pathname: string): boolean {
     return true;
   }
 
-  // API routes
   if (pathname.startsWith("/api/")) {
     return true;
   }
 
-  // Admin panel and auth
   if (
     pathname.startsWith("/admin") ||
     pathname.startsWith("/account/login") ||
@@ -67,22 +51,19 @@ function shouldExcludePath(pathname: string): boolean {
     return true;
   }
 
-  // Maintenance page itself
   if (pathname === "/maintenance" || pathname.startsWith("/maintenance/")) {
     return true;
   }
 
-  // Essential public files (should remain accessible for SEO and app functionality)
   if (
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||
     pathname === "/manifest.json" ||
-    pathname.startsWith("/_next/") // Already covered above but explicit
+    pathname.startsWith("/_next/")
   ) {
     return true;
   }
 
-  // Webhook endpoints (if any)
   if (pathname.startsWith("/api/webhook")) {
     return true;
   }
@@ -90,41 +71,27 @@ function shouldExcludePath(pathname: string): boolean {
   return false;
 }
 
-/**
- * Main middleware - runs on every request (except excluded paths)
- */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  console.log(`[Middleware] Running for: ${pathname}`);
 
-  // Quick exclusion check
   if (shouldExcludePath(pathname)) {
-    console.log(`[Middleware] Path ${pathname} excluded, skipping maintenance check`);
     return NextResponse.next();
   }
 
-  // Check maintenance mode
-  const isMaintenance = await getMaintenanceMode(request);
-  console.log(`[Middleware] Maintenance mode is ${isMaintenance ? 'ENABLED' : 'disabled'}`);
+  const isMaintenance = await getMaintenanceMode();
 
   if (isMaintenance) {
-    // Redirect to maintenance page with status 302 (temporary)
     const url = request.nextUrl.clone();
     url.pathname = "/maintenance";
-    // Preserve the original URL as a query param for potential "back to site" logic
     url.searchParams.set("from", request.nextUrl.pathname);
-    console.log(`[Middleware] Redirecting ${pathname} -> /maintenance`);
     return NextResponse.redirect(url, 302);
   }
 
   return NextResponse.next();
 }
 
-// Use Node.js runtime to allow mongoose (DB) usage
-// Edge runtime prohibits dynamic code evaluation used by mongoose
 export const runtime = "nodejs";
 
 export const config = {
-  // Match all routes; exclusions are handled inside middleware()
   matcher: "/:path*",
 };

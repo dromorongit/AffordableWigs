@@ -182,7 +182,6 @@ export function ProductInfoPanel({ product }: ProductInfoPanelProps) {
       {/* ── Styling Selector ── */}
       {purchasable && (
         <>
-          {console.log("[trace] ProductInfoPanel -> StylingSelector rendering with value=", stylingType, "stylingName=", stylingName)}
           <StylingSelector
             value={stylingType}
             onChange={(type, name, price) => {

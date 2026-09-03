@@ -15,6 +15,8 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const visible = searchParams.get("visible");
+    const page = parseInt(searchParams.get("page") || "1", 10);
+    const limit = parseInt(searchParams.get("limit") || "50", 10);
 
     const query: any = {};
 
@@ -22,11 +24,18 @@ export async function GET(request: NextRequest) {
       query.isVisible = visible === "true";
     }
 
-    const reviews = await Review.find(query)
-      .sort({ createdAt: -1 })
-      .lean();
+    const skip = (page - 1) * limit;
 
-    return NextResponse.json({ reviews });
+    const [reviews, total] = await Promise.all([
+      Review.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Review.countDocuments(query),
+    ]);
+
+    return NextResponse.json({ reviews, total, page, limit });
   } catch (error) {
     console.error("Error fetching reviews:", error);
     return NextResponse.json(
