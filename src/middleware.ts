@@ -1,43 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MongoClient } from "mongodb";
-
-let maintenanceModeCache: { value: boolean; timestamp: number } | null = null;
-const CACHE_DURATION = 30000;
-
-let mongoClientPromise: Promise<MongoClient> | null = null;
-
-async function getMaintenanceMode(): Promise<boolean> {
-  const now = Date.now();
-
-  if (maintenanceModeCache && (now - maintenanceModeCache.timestamp) < CACHE_DURATION) {
-    return maintenanceModeCache.value;
-  }
-
-  try {
-    const uri = process.env.MONGODB_URI;
-    if (!uri) {
-      return false;
-    }
-
-    if (!mongoClientPromise) {
-      const client = new MongoClient(uri);
-      mongoClientPromise = client.connect();
-    }
-
-    const client = await mongoClientPromise;
-    const db = client.db();
-    const doc = await db.collection("settings").findOne({ key: "maintenanceMode" });
-    const value = doc ? Boolean(doc.value) : false;
-
-    maintenanceModeCache = { value, timestamp: now };
-    return value;
-  } catch (error) {
-    console.error("Failed to load maintenance mode:", error);
-    // Reset connection on error to allow retry on next request
-    mongoClientPromise = null;
-    return false;
-  }
-}
 
 function shouldExcludePath(pathname: string): boolean {
   if (
@@ -88,19 +49,23 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const isMaintenance = await getMaintenanceMode();
-
-  if (isMaintenance) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/maintenance";
-    url.searchParams.set("from", request.nextUrl.pathname);
-    return NextResponse.redirect(url, 302);
+  try {
+    const response = await fetch(`${request.nextUrl.origin}/api/maintenance-status`);
+    if (response.ok) {
+      const data = await response.json();
+      if (data.maintenance) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/maintenance";
+        url.searchParams.set("from", request.nextUrl.pathname);
+        return NextResponse.redirect(url, 302);
+      }
+    }
+  } catch (error) {
+    console.error("Failed to check maintenance mode:", error);
   }
 
   return NextResponse.next();
 }
-
-export const runtime = "nodejs";
 
 export const config = {
   matcher: "/:path*",
