@@ -276,6 +276,7 @@ export default function CheckoutPage() {
                               src={item.product.mainImage}
                               alt={item.product.name}
                               fill
+                              sizes="64px"
                               className="object-cover"
                               onError={() => handleImageError(item.product._id.toString())}
                             />

@@ -94,6 +94,7 @@ export function HeroSection() {
                   alt="Premium wigs and hair extensions"
                   fill
                   priority
+                  sizes="(max-width: 1024px) 90vw, 512px"
                   className="object-cover rounded-premium-lg shadow-xl"
                 />
                 {/* Decorative elements */}

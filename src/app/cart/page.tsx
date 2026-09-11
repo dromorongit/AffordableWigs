@@ -95,6 +95,7 @@ export default function CartPage() {
                               src={item.product.mainImage}
                               alt={item.product.name}
                               fill
+                              sizes="(max-width: 640px) 100vw, 112px"
                               className="object-cover"
                               onError={() => handleImageError(item.product._id.toString())}
                             />

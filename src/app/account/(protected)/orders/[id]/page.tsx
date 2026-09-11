@@ -234,6 +234,7 @@ export default function OrderDetailPage() {
                               src={item.mainImage}
                               alt={item.name}
                               fill
+                              sizes="80px"
                               className="object-cover"
                               onError={() => handleImageError(item.productId)}
                             />

@@ -31,6 +31,7 @@ export function ProductGallery({ mainImage, images = [], productName }: ProductG
             src={mainImage}
             alt={productName}
             fill
+            sizes="(max-width: 1024px) 100vw, 50vw"
             className="object-cover"
             priority
             onError={() => handleImageError(mainImage)}
@@ -55,6 +56,7 @@ export function ProductGallery({ mainImage, images = [], productName }: ProductG
             src={selectedImage}
             alt={productName}
             fill
+            sizes="(max-width: 1024px) 100vw, 50vw"
             className="object-cover"
             priority
             onError={() => handleImageError(selectedImage)}
@@ -85,6 +87,7 @@ export function ProductGallery({ mainImage, images = [], productName }: ProductG
                 src={image}
                 alt={`${productName} - Image ${index + 1}`}
                 fill
+                sizes="80px"
                 className="object-cover"
                 onError={() => handleImageError(image)}
               />

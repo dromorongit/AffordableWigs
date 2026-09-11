@@ -1,10 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import { MongoClient } from "mongodb";
+import { NextResponse } from "next/server";
+import { connectDB } from "@/lib/mongodb";
+import Settings from "@/models/Settings";
 
 let maintenanceModeCache: { value: boolean; timestamp: number } | null = null;
 const CACHE_DURATION = 30000;
-
-let mongoClientPromise: Promise<MongoClient> | null = null;
 
 async function getMaintenanceMode(): Promise<boolean> {
   const now = Date.now();
@@ -14,27 +13,21 @@ async function getMaintenanceMode(): Promise<boolean> {
   }
 
   try {
-    const uri = process.env.MONGODB_URI;
-    if (!uri) {
+    if (!process.env.MONGODB_URI) {
       return false;
     }
 
-    if (!mongoClientPromise) {
-      const client = new MongoClient(uri);
-      mongoClientPromise = client.connect();
-    }
-
-    const client = await mongoClientPromise;
-    const db = client.db();
-    const doc = await db.collection("settings").findOne({ key: "maintenanceMode" });
-    const value = doc ? Boolean(doc.value) : false;
+    // Reuse the single shared Mongoose connection (see src/lib/mongodb.ts)
+    // instead of maintaining a second, independent MongoDB connection pool.
+    await connectDB();
+    const doc = await Settings.findOne({ key: "maintenanceMode" }).lean();
+    const value = doc ? Boolean((doc as any).value) : false;
 
     maintenanceModeCache = { value, timestamp: now };
     return value;
   } catch (error) {
     console.error("Failed to load maintenance mode:", error);
-    mongoClientPromise = null;
-    return false;
+    return maintenanceModeCache?.value ?? false;
   }
 }
 

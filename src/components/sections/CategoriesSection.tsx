@@ -48,6 +48,7 @@ export async function CategoriesSection() {
                        src={imageUrl}
                        alt={category.name}
                        fill
+                       sizes="(max-width: 768px) 50vw, 25vw"
                        className="object-cover transition-transform duration-500 group-hover:scale-110"
                      />
                    ) : (

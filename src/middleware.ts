@@ -42,6 +42,52 @@ function shouldExcludePath(pathname: string): boolean {
   return false;
 }
 
+// Cache the maintenance-mode check at the middleware level.
+// Without this, every single page view triggered a real outbound HTTP
+// round-trip (through Railway's proxy) back into this same app just to
+// read a boolean that almost never changes - doubling request volume
+// and network egress for zero benefit.
+interface MaintenanceCache {
+  value: boolean;
+  timestamp: number;
+  pending: Promise<boolean> | null;
+}
+
+const MAINTENANCE_CACHE_TTL = 30000; // 30s - matches the API route's own cache
+const maintenanceCache: MaintenanceCache = { value: false, timestamp: 0, pending: null };
+
+async function getCachedMaintenanceStatus(origin: string): Promise<boolean> {
+  const now = Date.now();
+
+  if (now - maintenanceCache.timestamp < MAINTENANCE_CACHE_TTL) {
+    return maintenanceCache.value;
+  }
+
+  // Avoid stampeding requests all firing their own fetch while one is already in flight
+  if (maintenanceCache.pending) {
+    return maintenanceCache.pending;
+  }
+
+  maintenanceCache.pending = (async () => {
+    try {
+      const response = await fetch(`${origin}/api/maintenance-status`);
+      const data = response.ok ? await response.json() : { maintenance: false };
+      maintenanceCache.value = Boolean(data.maintenance);
+      maintenanceCache.timestamp = Date.now();
+      return maintenanceCache.value;
+    } catch (error) {
+      console.error("Failed to check maintenance mode:", error);
+      // Keep serving the last known value rather than hammering the network on every failure
+      maintenanceCache.timestamp = Date.now();
+      return maintenanceCache.value;
+    } finally {
+      maintenanceCache.pending = null;
+    }
+  })();
+
+  return maintenanceCache.pending;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -49,19 +95,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  try {
-    const response = await fetch(`${request.nextUrl.origin}/api/maintenance-status`);
-    if (response.ok) {
-      const data = await response.json();
-      if (data.maintenance) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/maintenance";
-        url.searchParams.set("from", request.nextUrl.pathname);
-        return NextResponse.redirect(url, 302);
-      }
-    }
-  } catch (error) {
-    console.error("Failed to check maintenance mode:", error);
+  const isMaintenance = await getCachedMaintenanceStatus(request.nextUrl.origin);
+  if (isMaintenance) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/maintenance";
+    url.searchParams.set("from", request.nextUrl.pathname);
+    return NextResponse.redirect(url, 302);
   }
 
   return NextResponse.next();

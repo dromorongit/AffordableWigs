@@ -111,6 +111,7 @@ export function CartDrawer() {
                             src={item.product.mainImage}
                             alt={item.product.name}
                             fill
+                            sizes="80px"
                             className="object-cover"
                             onError={() => handleImageError(item.product._id.toString())}
                           />
