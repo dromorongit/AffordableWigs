@@ -27,6 +27,7 @@ export default function AccountDashboard() {
     createdAt: string;
   }>>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [awaitingReviewCount, setAwaitingReviewCount] = useState(0);
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -60,6 +61,19 @@ export default function AccountDashboard() {
               createdAt: order.createdAt,
             }))
           );
+
+          // Count purchased items awaiting a review
+          try {
+            const reviewsResponse = await fetch("/api/account/reviews", {
+              cache: "no-store",
+            });
+            const reviewsData = await reviewsResponse.json();
+            if (reviewsData.success && Array.isArray(reviewsData.toReview)) {
+              setAwaitingReviewCount(reviewsData.toReview.length);
+            }
+          } catch (error) {
+            console.error("Failed to load review counts:", error);
+          }
         }
       } catch (error) {
         console.error("Failed to fetch orders:", error);
@@ -174,6 +188,23 @@ export default function AccountDashboard() {
             <div>
               <p className="font-medium text-text-primary">Update Profile</p>
               <p className="text-sm text-text-light">Manage your personal info</p>
+            </div>
+          </Link>
+
+          <Link
+            href="/account/reviews"
+            className="flex items-center gap-4 p-4 rounded-premium border border-neutral-light hover:border-primary hover:bg-primary/5 transition-colors"
+          >
+            <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center">
+              <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div>
+              <p className="font-medium text-text-primary">Review your items</p>
+              <p className="text-sm text-text-light">
+                {awaitingReviewCount} item{awaitingReviewCount !== 1 ? "s" : ""} awaiting your review
+              </p>
             </div>
           </Link>
         </div>

@@ -12,7 +12,7 @@ export function CTASection() {
           </h2>
           <p className="text-neutral-light text-lg mb-8">
             Chat with us on WhatsApp to explore our collection and find the perfect wig for you. 
-            We're here to help you look and feel your best!
+            We&apos;re here to help you look and feel your best!
           </p>
           <a
             href={CONTACT.whatsappLink}

@@ -31,7 +31,7 @@ export default function CheckoutFailedPage() {
             </h1>
 
             <p className="text-brand-gray text-lg mb-8">
-              We couldn't complete your payment. Please try again or contact support.
+              We couldn&apos;t complete your payment. Please try again or contact support.
             </p>
 
             {/* Support Card */}

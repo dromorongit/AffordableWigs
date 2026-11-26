@@ -30,15 +30,28 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
+  const [reviewCounts, setReviewCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
     const fetchOrders = async () => {
       try {
-        const response = await fetch("/api/account/orders");
-        const data = await response.json();
+        const [ordersResponse, reviewsResponse] = await Promise.all([
+          fetch("/api/account/orders"),
+          fetch("/api/account/reviews", { cache: "no-store" }),
+        ]);
+        const ordersData = await ordersResponse.json();
+        const reviewsData = await reviewsResponse.json();
 
-        if (data.success && data.orders) {
-          setOrders(data.orders);
+        if (ordersData.success && ordersData.orders) {
+          setOrders(ordersData.orders);
+        }
+
+        if (reviewsData.success && Array.isArray(reviewsData.toReview)) {
+          const counts: Record<string, number> = {};
+          for (const item of reviewsData.toReview) {
+            counts[item.orderId] = (counts[item.orderId] || 0) + 1;
+          }
+          setReviewCounts(counts);
         }
       } catch (error) {
         console.error("Failed to fetch orders:", error);
@@ -136,6 +149,11 @@ export default function OrdersPage() {
                     <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(order.paymentStatus)}`}>
                       {order.paymentStatus}
                     </span>
+                    {order.paymentStatus === "paid" && reviewCounts[order._id] && (
+                      <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-50 border border-amber-200 text-amber-800">
+                        {reviewCounts[order._id]} to review
+                      </span>
+                    )}
                   </div>
                 </div>
 

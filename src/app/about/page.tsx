@@ -27,7 +27,7 @@ export default function AboutPage() {
                 <p className="text-brand-gray text-lg leading-relaxed mb-8">
                   Welcome to {BRAND.name} &mdash; your trusted destination for 
                   premium wigs in Ghana. We believe that everyone deserves to feel confident, 
-                  beautiful, and empowered, and that luxury shouldn't come at a premium price.
+                  beautiful, and empowered, and that                   luxury shouldn&apos;t come at a premium price.
                 </p>
               </div>
             </Container>
@@ -45,13 +45,13 @@ export default function AboutPage() {
                 <div className="space-y-4 text-brand-gray leading-relaxed">
                   <p>
                     Founded with a vision to democratize luxury hair, {BRAND.name} 
-                    has become a leading name in Ghana's wig industry. We specialize in 
+                    has become a leading name in                      Ghana&apos;s wig industry. We specialize in 
                     sourcing and providing the finest quality wigs, bundles, closures, and frontals.
                   </p>
                   <p>
                     Our journey began with a simple mission: to make premium quality wigs 
                     accessible to every woman in Ghana who deserves to look and feel her best. 
-                    We understood that beauty is confidence, and confidence shouldn't be expensive.
+                    We understood that beauty is confidence, and                      confidence shouldn&apos;t be expensive.
                   </p>
                   <p>
                     Today, we serve hundreds of happy customers across Ghana, helping 
@@ -116,7 +116,7 @@ export default function AboutPage() {
                 </div>
                 <h3 className="font-heading text-lg text-brand-black mb-2">Affordable Luxury</h3>
                 <p className="text-brand-gray text-sm">
-                  Luxury wigs at prices that won't break the bank. Beautiful hair for everyone.
+                  Luxury wigs at                   prices that won&apos;t break the bank. Beautiful hair for everyone.
                 </p>
               </div>
 
@@ -128,7 +128,7 @@ export default function AboutPage() {
                 </div>
                 <h3 className="font-heading text-lg text-brand-black mb-2">Customer Focus</h3>
                 <p className="text-brand-gray text-sm">
-                  Your satisfaction is our priority. We're here to help you find your perfect look.
+                  Your satisfaction is our priority.                   We&apos;re here to help you find your perfect look.
                 </p>
               </div>
             </div>

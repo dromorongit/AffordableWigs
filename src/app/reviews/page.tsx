@@ -36,7 +36,7 @@ export default async function ReviewsPage() {
                   What Our Customers Say
                 </h1>
                 <p className="text-brand-gray text-lg leading-relaxed">
-                  Don't just take our word for it. Here's what our amazing customers 
+                  Don&apos;t just take our word for it. Here&apos;s what our amazing customers 
                   have to say about their experience with Affordable Wigs Gh.
                 </p>
               </div>
@@ -63,7 +63,7 @@ export default async function ReviewsPage() {
               <div className="hidden md:block w-px h-20 bg-brand-nude" />
               <p className="text-brand-gray text-center max-w-md">
                 Join hundreds of satisfied customers who have found their perfect look with us. 
-                We're committed to making every customer feel beautiful and confident.
+                 We&apos;re committed to making every customer feel beautiful and confident.
               </p>
             </div>
 
@@ -156,7 +156,7 @@ export default async function ReviewsPage() {
                 Share Your Experience
               </h2>
               <p className="text-brand-light-gray mb-8">
-                Have you purchased from us? We'd love to hear about your experience. 
+                Have you purchased from us?                  We&apos;d love to hear about your experience. 
                 Chat with us to leave a review.
               </p>
               <a href={CONTACT.whatsappLink} target="_blank" rel="noopener noreferrer">

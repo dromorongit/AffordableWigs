@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentCustomer } from "@/lib/customerAuth";
 import { connectDB } from "@/lib/mongodb";
 import ProductReview from "@/models/ProductReview";
+import Product from "@/models/Product";
 import { getReviewableItemsForUser, toCustomerReview } from "@/lib/productReviews";
 
 // Demo mode flag - no database configured
@@ -24,15 +25,17 @@ export async function GET() {
 
     await connectDB();
 
-    // Items the customer can review (paid orders, with existing review status attached)
+    // Items the customer can review (paid, non-cancelled orders, with existing review status attached)
     const items = await getReviewableItemsForUser(customer.id);
-    const toReview = items.filter((item) => !item.existingReview).map((item) => ({
+    const toReview = items.map((item) => ({
       orderId: item.orderId,
       orderNumber: item.orderNumber,
       productId: item.productId,
+      productSlug: item.productSlug,
       productName: item.productName,
       image: item.image,
       purchasedAt: item.purchasedAt,
+      existingReview: item.existingReview,
     }));
 
     // The customer's own reviews with their current statuses
@@ -41,7 +44,21 @@ export async function GET() {
       .lean()
       .exec();
 
-    const myReviews = (reviews as any[]).map(toCustomerReview);
+    // Attach product images (if available) in a single query - no N+1
+    const productIds = Array.from(new Set((reviews as any[]).map((r) => r.productId)));
+    const products = await Product.find(
+      { _id: { $in: productIds } },
+      { mainImage: 1, _id: 1 }
+    ).lean();
+    const productImages = new Map(
+      (products as any[]).map((p) => [p._id.toString(), p.mainImage])
+    );
+
+    const myReviews = (reviews as any[]).map((review) => ({
+      ...toCustomerReview(review),
+      productSlug: review.productSlug,
+      image: productImages.get(review.productId),
+    }));
 
     return NextResponse.json({
       success: true,

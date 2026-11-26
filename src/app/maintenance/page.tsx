@@ -58,7 +58,7 @@ export default function MaintenancePage() {
 
         {/* Main Heading */}
         <h1 className="text-4xl md:text-5xl font-serif font-bold text-gray-900 mb-4">
-          We'll Be Back Soon
+          We&apos;ll Be Back Soon
         </h1>
 
         {/* Subtitle */}

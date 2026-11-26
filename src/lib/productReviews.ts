@@ -41,6 +41,7 @@ export interface ReviewableItem {
   orderId: string;
   orderNumber: string;
   productId: string;
+  productSlug: string;
   productName: string;
   image?: string;
   purchasedAt: Date;
@@ -217,7 +218,11 @@ export async function getReviewableItemsForUser(userId: string): Promise<Reviewa
   const connected = await ensureConnection();
   if (!connected) return [];
 
-  const orders = await Order.find({ userId, paymentStatus: "paid" })
+  const orders = await Order.find({
+    userId,
+    paymentStatus: "paid",
+    orderStatus: { $ne: "Cancelled" },
+  })
     .sort({ createdAt: -1 })
     .lean()
     .exec();
@@ -247,6 +252,7 @@ export async function getReviewableItemsForUser(userId: string): Promise<Reviewa
         orderId,
         orderNumber: order.orderNumber,
         productId: item.productId,
+        productSlug: item.slug,
         productName: item.name,
         image: item.mainImage || undefined,
         purchasedAt: order.createdAt,

@@ -57,7 +57,7 @@ export async function ServicesSection() {
         {/* Bottom CTA */}
         <div className="mt-12 text-center">
           <p className="text-text-light mb-6">
-            Ready to transform your look? Let's chat!
+            Ready to transform your look? Let&apos;s chat!
           </p>
           <Link href="/contact">
             <Button variant="primary" size="lg">

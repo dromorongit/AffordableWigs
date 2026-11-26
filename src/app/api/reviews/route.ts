@@ -77,6 +77,7 @@ export async function POST(request: NextRequest) {
       _id: orderId,
       userId: customer.id,
       paymentStatus: "paid",
+      orderStatus: { $ne: "Cancelled" },
     }).lean();
 
     if (!order) {

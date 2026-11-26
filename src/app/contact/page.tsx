@@ -31,7 +31,7 @@ export default async function ContactPage() {
                   Get in Touch
                 </h1>
                 <p className="text-brand-gray text-lg leading-relaxed">
-                  Have questions? Want to place an order? We're here to help! 
+                  Have questions? Want to place an order?                   We&apos;re here to help! 
                   Reach out to us through any of the channels below.
                 </p>
               </div>

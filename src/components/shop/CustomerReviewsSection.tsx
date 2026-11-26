@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { Container } from "@/components/ui";
 import { StarRating } from "@/components/ui/StarRating";
 import { FiCheck } from "react-icons/fi";
@@ -29,12 +30,16 @@ function formatReviewDate(date: Date): string {
   });
 }
 
-export default function CustomerReviewsSection({
+export default async function CustomerReviewsSection({
   productName,
   stats,
   breakdown,
   reviews,
 }: CustomerReviewsSectionProps) {
+  const token = cookies().get("customer_token")?.value;
+  const writeReviewHref = token
+    ? "/account/reviews"
+    : "/account/login?callback=" + encodeURIComponent("/account/reviews");
   const total = stats.count;
 
   if (total === 0) {
@@ -49,10 +54,10 @@ export default function CustomerReviewsSection({
             Bought <span className="font-medium">{productName}</span>? Write a
             review from your account &gt;{" "}
             <Link
-              href="/account/orders"
+              href={writeReviewHref}
               className="text-primary hover:underline font-medium"
             >
-              My Orders
+              Write a review
             </Link>
           </p>
         </Container>
@@ -133,10 +138,10 @@ export default function CustomerReviewsSection({
             Bought <span className="font-medium">{productName}</span>? Write a
             review from your account &gt;{" "}
             <Link
-              href="/account/orders"
+              href={writeReviewHref}
               className="text-primary hover:underline font-medium"
             >
-              My Orders
+              Write a review
             </Link>
           </p>
         </div>
