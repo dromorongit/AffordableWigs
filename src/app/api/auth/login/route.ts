@@ -45,15 +45,16 @@ export async function POST(request: NextRequest) {
 
     console.log("[Login] Attempting login for:", email);
 
-    // Demo mode authentication (when MongoDB is not available)
-    if (DEMO_MODE) {
+    // Demo mode authentication (when MongoDB is not available).
+    // Disabled in production regardless of the DEMO_MODE flag.
+    if (DEMO_MODE && process.env.NODE_ENV !== "production") {
       console.log("[Login] Running in demo mode (no MongoDB)");
       
       const demoUser = DEMO_USERS[email.toLowerCase()];
       if (demoUser && demoUser.password === password) {
-        // Create a mock user payload for demo
+        // Stable demo user id (never Date.now()) so demo orders stay linked
         const mockPayload: CustomerPayload = {
-          id: "demo-" + Date.now(),
+          id: "demo-user-1",
           email: email.toLowerCase(),
           name: demoUser.name,
         };

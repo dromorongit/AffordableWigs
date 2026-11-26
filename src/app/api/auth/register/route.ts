@@ -45,8 +45,8 @@ export async function POST(request: NextRequest) {
 
     console.log("[Register] Starting registration for:", email);
 
-    // Demo mode - check if trying to register a demo user
-    if (DEMO_MODE) {
+    // Demo mode (when MongoDB is not available). Disabled in production.
+    if (DEMO_MODE && process.env.NODE_ENV !== "production") {
       console.log("[Register] Running in demo mode (no MongoDB)");
       
       // Check if the email matches an existing demo user

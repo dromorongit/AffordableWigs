@@ -235,6 +235,48 @@ export const paymentVerifySchema = z.object({
   orderNumber: z.string().optional(),
 });
 
+// Product review schemas
+export const createProductReviewSchema = z.object({
+  orderId: z.string().min(1, "Order ID is required"),
+  productId: z.string().min(1, "Product ID is required"),
+  rating: z.number()
+    .int("Rating must be a whole number")
+    .min(1, "Rating must be between 1 and 5")
+    .max(5, "Rating must be between 1 and 5"),
+  title: z.string()
+    .trim()
+    .max(100, "Title cannot exceed 100 characters")
+    .optional()
+    .default("")
+    .transform(sanitizeString),
+  comment: z.string()
+    .trim()
+    .min(10, "Comment must be at least 10 characters")
+    .max(1000, "Comment cannot exceed 1000 characters")
+    .transform(sanitizeString),
+});
+
+export const updateProductReviewSchema = z.object({
+  rating: z.number()
+    .int("Rating must be a whole number")
+    .min(1, "Rating must be between 1 and 5")
+    .max(5, "Rating must be between 1 and 5")
+    .optional(),
+  title: z.string()
+    .trim()
+    .max(100, "Title cannot exceed 100 characters")
+    .optional()
+    .transform((val: string | undefined) => sanitizeString(val || "")),
+  comment: z.string()
+    .trim()
+    .min(10, "Comment must be at least 10 characters")
+    .max(1000, "Comment cannot exceed 1000 characters")
+    .optional()
+    .transform((val: string | undefined) => sanitizeString(val || ""))
+}).refine((data) => Object.keys(data).length > 0, {
+  message: "At least one field (rating, title, or comment) is required",
+});
+
 // Type exports
 export type ProductInput = z.infer<typeof productSchema>;
 export type CategoryInput = z.infer<typeof categorySchema>;
@@ -242,6 +284,8 @@ export type OrderInput = z.infer<typeof orderSchema>;
 export type AdminLoginInput = z.infer<typeof adminLoginSchema>;
 export type PaymentInitInput = z.infer<typeof paymentInitSchema>;
 export type PaymentVerifyInput = z.infer<typeof paymentVerifySchema>;
+export type CreateProductReviewInput = z.infer<typeof createProductReviewSchema>;
+export type UpdateProductReviewInput = z.infer<typeof updateProductReviewSchema>;
 
 /**
  * Validate and sanitize input with a given schema

@@ -9,3 +9,4 @@ export { EmptyState } from "./EmptyState";
 export { ProductGallery } from "./ProductGallery";
 export { ProductInfoPanel } from "./ProductInfoPanel";
 export { RelatedProductsSection } from "./RelatedProductsSection";
+export { default as CustomerReviewsSection } from "./CustomerReviewsSection";

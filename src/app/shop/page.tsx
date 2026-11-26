@@ -4,6 +4,7 @@ import { Header, Footer } from "@/components/layout";
 import { Container, Section } from "@/components/ui";
 import { ShopHero, FilterBar, ProductGrid, EmptyState } from "@/components/shop";
 import { getProducts, getCategories, getProductsCount } from "@/lib/products";
+import { getReviewStatsForProducts } from "@/lib/productReviews";
 import { PAGE_METADATA } from "@/constants";
 
 // Revalidate every 60 seconds to ensure fresh product data
@@ -77,6 +78,12 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
     getProductsCount({ category, search }),
   ]);
 
+  // Review stats for all displayed products in a single query (no N+1)
+  const productIds = products
+    .map((p) => (p as { _id?: { toString(): string } | string })._id?.toString())
+    .filter((id): id is string => Boolean(id));
+  const reviewStats = await getReviewStatsForProducts(productIds);
+
   return (
     <>
       <Header />
@@ -109,7 +116,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
                 {/* Products Grid */}
                 <Suspense fallback={<ProductsLoading />}>
                   {products.length > 0 ? (
-                    <ProductGrid products={products} />
+                    <ProductGrid products={products} reviewStats={reviewStats} />
                   ) : (
                     <EmptyState
                       title="No products found"

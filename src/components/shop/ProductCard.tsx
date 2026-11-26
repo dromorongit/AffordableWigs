@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
 import { BRAND } from "@/constants";
+import { StarRating } from "@/components/ui/StarRating";
 import {
   getStockStatus,
   getStockLabel,
@@ -34,9 +35,10 @@ interface Product {
 
 interface ProductCardProps {
   product: Product;
+  reviewStats?: { average: number; count: number };
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, reviewStats }: ProductCardProps) {
   const [imageError, setImageError] = useState(false);
   const {
     name,
@@ -155,6 +157,13 @@ export function ProductCard({ product }: ProductCardProps) {
               </span>
             )}
           </div>
+
+          {/* Customer rating */}
+          {reviewStats && reviewStats.count > 0 && (
+            <div className="mt-2">
+              <StarRating rating={reviewStats.average} count={reviewStats.count} size="sm" showCount />
+            </div>
+          )}
         </div>
       </div>
     </Link>

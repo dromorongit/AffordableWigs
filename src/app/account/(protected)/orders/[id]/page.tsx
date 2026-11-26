@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { BRAND } from "@/constants";
@@ -46,9 +46,10 @@ interface OrderDetail {
   };
 }
 
-export default function OrderDetailPage() {
-  const params = useParams();
+function OrderDetailContent({ orderId }: { orderId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const paid = searchParams.get("paid");
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +58,7 @@ export default function OrderDetailPage() {
   useEffect(() => {
     const fetchOrder = async () => {
       try {
-        const response = await fetch(`/api/account/orders/${params.id}`);
+        const response = await fetch(`/api/account/orders/${orderId}`);
         const data = await response.json();
 
         if (data.success && data.order) {
@@ -73,10 +74,8 @@ export default function OrderDetailPage() {
       }
     };
 
-    if (params.id) {
-      fetchOrder();
-    }
-  }, [params.id]);
+    fetchOrder();
+  }, [orderId]);
 
   const handleImageError = (productId: string) => {
     setImageErrors((prev) => new Set(prev).add(productId));
@@ -158,9 +157,22 @@ export default function OrderDetailPage() {
 
   const trackingSteps = getTrackingSteps(order.orderStatus);
   const stylingTotal = calculateStylingTotal(order.items);
+  const showPaymentBanner = paid === "1";
 
   return (
     <div>
+      {showPaymentBanner && (
+        <div className="mb-6 p-4 rounded-premium bg-green-50 border border-green-200 text-green-700 flex items-center gap-3">
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+          <div>
+            <p className="font-medium">Payment confirmed!</p>
+            <p className="text-sm opacity-90">Your order has been placed successfully.</p>
+          </div>
+        </div>
+      )}
+
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-sm text-text-light mb-4">
         <Link href="/account" className="hover:text-text-primary">Account</Link>
@@ -269,25 +281,25 @@ export default function OrderDetailPage() {
                       </div>
                     ))}
                   </div>
+                </div>
 
-                  {/* Order Summary */}
-                  <div className="mt-6 pt-4 border-t border-neutral-light">
-                    <div className="flex justify-between py-2">
-                      <span className="text-text-light">Subtotal</span>
-                      <span className="text-text-primary">{BRAND.currencySymbol}{order.subtotal.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between py-2">
-                      <span className="text-text-light">Styling Total</span>
-                      <span className="text-text-primary">{BRAND.currencySymbol}{stylingTotal.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between py-2">
-                      <span className="text-text-light">Shipping</span>
-                      <span className="text-text-primary">{BRAND.currencySymbol}{(order.shipping || 0).toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between py-2">
-                      <span className="font-medium text-text-primary">Total</span>
-                      <span className="text-lg font-bold text-text-primary">{BRAND.currencySymbol}{order.total.toLocaleString()}</span>
-                    </div>
+                {/* Order Summary */}
+                <div className="mt-6 pt-4 border-t border-neutral-light">
+                  <div className="flex justify-between py-2">
+                    <span className="text-text-light">Subtotal</span>
+                    <span className="text-text-primary">{BRAND.currencySymbol}{order.subtotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <span className="text-text-light">Styling Total</span>
+                    <span className="text-text-primary">{BRAND.currencySymbol}{stylingTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <span className="text-text-light">Shipping</span>
+                    <span className="text-text-primary">{BRAND.currencySymbol}{(order.shipping || 0).toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <span className="font-medium text-text-primary">Total</span>
+                    <span className="text-lg font-bold text-text-primary">{BRAND.currencySymbol}{order.total.toLocaleString()}</span>
                   </div>
                 </div>
               </div>
@@ -333,5 +345,28 @@ export default function OrderDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function OrderDetailPage() {
+  const params = useParams();
+
+  if (!params.id) {
+    return null;
+  }
+
+  const orderId = Array.isArray(params.id) ? params.id[0] : params.id;
+
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center py-20">
+        <svg className="w-8 h-8 animate-spin text-primary" fill="none" viewBox="0 0 24 24">
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+        </svg>
+      </div>
+    }>
+      <OrderDetailContent orderId={orderId} />
+    </Suspense>
   );
 }

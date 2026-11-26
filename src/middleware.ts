@@ -91,6 +91,19 @@ async function getCachedMaintenanceStatus(origin: string): Promise<boolean> {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Require authentication for checkout (guest orders are not allowed).
+  // /checkout/success and /checkout/failed are intentionally excluded so
+  // Paystack can redirect back after payment.
+  if (pathname === "/checkout") {
+    const token = request.cookies.get("customer_token");
+    if (!token) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/account/login";
+      url.searchParams.set("callback", "/checkout");
+      return NextResponse.redirect(url, 302);
+    }
+  }
+
   if (shouldExcludePath(pathname)) {
     return NextResponse.next();
   }

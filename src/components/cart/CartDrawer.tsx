@@ -1,16 +1,20 @@
 "use client";
 
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { BRAND } from "@/constants";
 import { CartItem } from "@/types/cart";
 import Image from "next/image";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { isOverStock, getStockAvailabilityMessage } from "@/lib/inventory";
 import { StylingSelector } from "@/components/cart/StylingSelector";
+import { Button } from "@/components/ui";
 
 export function CartDrawer() {
   const { cart, isCartOpen, setIsCartOpen, removeFromCart, updateQuantity, updateStyling } = useCart();
+  const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const [imageErrors, setImageErrors] = useState<Set<string>>(new Set());
   const [stockWarning, setStockWarning] = useState<string | null>(null);
   const [editingStylingId, setEditingStylingId] = useState<string | null>(null);
@@ -240,13 +244,26 @@ export function CartDrawer() {
             </div>
 
             {/* Checkout Button */}
-            <Link
-              href="/checkout"
-              onClick={() => setIsCartOpen(false)}
-              className="block w-full py-3 bg-primary text-white text-center rounded-premium font-medium hover:bg-primary-700 transition-colors"
+            {!isAuthenticated && (
+              <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-premium text-red-700 text-sm">
+                Sign in or create an account to complete your order
+              </div>
+            )}
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                setIsCartOpen(false);
+                if (!isAuthenticated) {
+                  router.push("/account/login?callback=/checkout");
+                  return;
+                }
+                router.push("/checkout");
+              }}
+              className="w-full py-3 text-center font-medium hover:bg-primary-700 transition-colors"
             >
               Proceed to Checkout
-            </Link>
+            </Button>
 
             {/* Continue Shopping */}
             <button

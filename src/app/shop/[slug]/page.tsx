@@ -2,8 +2,9 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Container, Section } from "@/components/ui";
-import { ProductGallery, ProductInfoPanel, RelatedProductsSection } from "@/components/shop";
+import { ProductGallery, ProductInfoPanel, RelatedProductsSection, CustomerReviewsSection } from "@/components/shop";
 import { getProductBySlug, getRelatedProducts } from "@/lib/products";
+import { getProductReviewStats, getApprovedReviewsForProduct, getReviewRatingBreakdown } from "@/lib/productReviews";
 
 // Revalidate every 60 seconds to ensure fresh product data
 export const revalidate = 60;
@@ -57,6 +58,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
     4
   );
 
+  const productId = product._id.toString();
+  const [reviewStats, reviewsResult, breakdown] = await Promise.all([
+    getProductReviewStats(productId),
+    getApprovedReviewsForProduct(productId, { page: 1, limit: 6 }),
+    getReviewRatingBreakdown(productId),
+  ]);
+
   return (
     <main>
       {/* Breadcrumb */}
@@ -102,11 +110,20 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
             {/* Product Info Panel */}
             <div className="order-2">
-              <ProductInfoPanel product={product as any} />
+              <ProductInfoPanel product={product as any} reviewStats={reviewStats} />
             </div>
           </div>
         </Container>
       </Section>
+
+      {/* Customer Reviews */}
+      <CustomerReviewsSection
+        productId={productId}
+        productName={product.name}
+        stats={reviewStats}
+        reviews={reviewsResult.reviews}
+        breakdown={breakdown}
+      />
 
       {/* Related Products */}
       <RelatedProductsSection products={relatedProducts as any} />

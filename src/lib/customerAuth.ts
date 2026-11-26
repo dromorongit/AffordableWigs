@@ -2,7 +2,17 @@ import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { IUser } from "@/models";
 
-const JWT_SECRET = process.env.JWT_SECRET || "affordable-wigs-gh-secret-key-change-in-production";
+// JWT secret: never fall back to a hardcoded value in production. In
+// development a clearly-labelled dev-only fallback is allowed so the app
+// can run without configuring JWT_SECRET locally.
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production" && !secret) {
+    throw new Error("JWT_SECRET is required in production");
+  }
+  return secret || "dev-only-insecure-jwt-secret-do-not-use-in-production";
+}
+
 const JWT_EXPIRES_IN = "7d";
 const CUSTOMER_COOKIE_NAME = "customer_token";
 
@@ -21,7 +31,7 @@ export function generateCustomerToken(user: IUser): string {
     email: user.email,
     name: user.name,
   };
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN });
 }
 
 /**
@@ -29,7 +39,7 @@ export function generateCustomerToken(user: IUser): string {
  */
 export function verifyCustomerToken(token: string): CustomerPayload | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as CustomerPayload;
+    const decoded = jwt.verify(token, getJwtSecret()) as CustomerPayload;
     return decoded;
   } catch {
     return null;

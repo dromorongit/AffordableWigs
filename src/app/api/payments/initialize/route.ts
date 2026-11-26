@@ -61,6 +61,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // Require a logged-in customer before initializing any payment
+    const customerPayload = await getCurrentCustomer();
+    if (!customerPayload) {
+      return NextResponse.json(
+        { message: "Authentication required. Please sign in to place an order." },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const validation = validateInput(paymentInitSchema, body);
 
@@ -237,7 +246,7 @@ export async function POST(request: NextRequest) {
       paymentReference: transaction.data.reference,
       paymentStatus: "pending",
       orderStatus: "Processing",
-      userId: (await getCurrentCustomer())?.id || undefined,
+      userId: customerPayload.id,
       stockDeducted: false,
     });
 

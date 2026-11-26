@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { CartItem, CustomerInfo, OrderData } from "@/types/cart";
 import { BRAND, CONTACT } from "@/constants";
 import { Container, Section, Button } from "@/components/ui";
@@ -30,6 +31,7 @@ const formFields: FormField[] = [
 export default function CheckoutPage() {
   const router = useRouter();
   const { cart, clearCart } = useCart();
+  const { customer, isLoading, isAuthenticated } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imageErrors, setImageErrors] = useState<Set<string>>(new Set());
@@ -47,6 +49,34 @@ export default function CheckoutPage() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  // Require authentication to access checkout
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.push("/account/login?callback=/checkout");
+    }
+  }, [isLoading, isAuthenticated, router]);
+
+  // Prefill delivery details from the customer profile where available
+  useEffect(() => {
+    if (
+      customer &&
+      !formData.fullName &&
+      !formData.email &&
+      !formData.phone
+    ) {
+      const address = customer.addresses?.[0];
+      setFormData((prev) => ({
+        ...prev,
+        fullName: customer.name || prev.fullName,
+        email: customer.email || prev.email,
+        phone: customer.phone || prev.phone,
+        deliveryAddress: address?.deliveryAddress || prev.deliveryAddress,
+        cityOrTown: address?.cityOrTown || prev.cityOrTown,
+        regionOrArea: address?.regionOrArea || prev.regionOrArea,
+      }));
+    }
+  }, [customer, formData.fullName, formData.email, formData.phone]);
 
   const handleImageError = (productId: string) => {
     setImageErrors(prev => new Set(prev).add(productId));
@@ -164,6 +194,36 @@ export default function CheckoutPage() {
       setIsSubmitting(false);
     }
   };
+
+  // Show a spinner while auth state is being resolved
+  if (isLoading) {
+    return (
+      <main className="pt-20">
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <svg className="w-8 h-8 animate-spin text-primary mb-2" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+          </svg>
+          <p className="text-text-light">Loading your account...</p>
+        </div>
+      </main>
+    );
+  }
+
+  // Unauthenticated users are redirected to login (effect above); render a friendly state
+  if (!isAuthenticated) {
+    return (
+      <main className="pt-20">
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <svg className="w-8 h-8 animate-spin text-primary mb-2" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+          </svg>
+          <p className="text-text-light">Sign in required — redirecting...</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="pt-20">

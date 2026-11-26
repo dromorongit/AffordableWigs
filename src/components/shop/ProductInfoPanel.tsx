@@ -9,6 +9,7 @@ import { BRAND, CONTACT } from "@/constants";
 import { Button } from "@/components/ui";
 import { StylingSelector } from "@/components/cart/StylingSelector";
 import { FiCheck, FiMessageCircle, FiShoppingBag, FiAlertTriangle } from "react-icons/fi";
+import { StarRating } from "@/components/ui/StarRating";
 import {
   getStockStatus,
   getStockLabel,
@@ -21,6 +22,7 @@ import {
 
 interface ProductInfoPanelProps {
   product: IProductPopulated;
+  reviewStats?: { average: number; count: number };
 }
 
 // Convert IProductPopulated to CartItemProduct
@@ -40,7 +42,7 @@ function convertToCartProduct(product: IProductPopulated): CartItemProduct {
   };
 }
 
-export function ProductInfoPanel({ product }: ProductInfoPanelProps) {
+export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps) {
   const { addToCart, setIsCartOpen } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
@@ -118,6 +120,13 @@ export function ProductInfoPanel({ product }: ProductInfoPanelProps) {
       <h1 className="font-heading text-3xl md:text-4xl text-text-primary">
         {name}
       </h1>
+
+      {/* Customer rating */}
+      {reviewStats && reviewStats.count > 0 && (
+        <div className="flex items-center gap-2">
+          <StarRating rating={reviewStats.average} count={reviewStats.count} size="md" showCount />
+        </div>
+      )}
 
       {/* Badges */}
       {badges.length > 0 && (

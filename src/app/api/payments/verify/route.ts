@@ -5,8 +5,38 @@ import Order from "@/models/Order";
 import Product from "@/models/Product";
 import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
 import { validateInput, paymentVerifySchema } from "@/lib/validation";
+import { getCurrentCustomer } from "@/lib/customerAuth";
 
 const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
+
+async function deductStockForOrder(order: any): Promise<string[]> {
+  const stockErrors: string[] = [];
+
+  for (const item of order.items) {
+    const product = await Product.findById(item.productId);
+    if (!product) {
+      console.error(`Product not found: ${item.productId} (${item.name})`);
+      stockErrors.push(`${item.name} (product not found)`);
+      continue;
+    }
+
+    if (product.stockQuantity < item.quantity) {
+      console.error(
+        `CRITICAL: Insufficient stock for ${item.name}: ` +
+          `available=${product.stockQuantity}, required=${item.quantity}`
+      );
+      stockErrors.push(
+        `${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`
+      );
+      continue;
+    }
+
+    product.stockQuantity -= item.quantity;
+    await product.save();
+  }
+
+  return stockErrors;
+}
 
 export async function POST(request: NextRequest) {
   const clientIP = getClientIP(request.headers);
@@ -37,62 +67,35 @@ export async function POST(request: NextRequest) {
 
     const { reference, orderNumber } = validation.data!;
 
+    // Require a logged-in customer to verify an order
+    const customer = await getCurrentCustomer();
+    if (!customer) {
+      return NextResponse.json(
+        { message: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
     await connectDB();
 
+    // Locate the order by order number or payment reference
+    let order = null;
     if (orderNumber) {
-      const existingOrder = await Order.findOne({ orderNumber });
-      if (existingOrder) {
-        if (existingOrder.paymentStatus === "paid" && existingOrder.stockDeducted === true) {
-          return NextResponse.json({
-            success: true,
-            order: existingOrder,
-            message: "Order already verified",
-          });
-        }
+      order = await Order.findOne({ orderNumber });
+    }
+    if (!order) {
+      order = await Order.findOne({ paymentReference: reference });
+    }
 
-        if (existingOrder.paymentStatus === "paid" && existingOrder.stockDeducted === false) {
-          const stockErrors: string[] = [];
-          for (const item of existingOrder.items) {
-            const product = await Product.findById(item.productId);
-            if (!product) {
-              console.error(`Product not found during stock recovery: ${item.productId}`);
-              stockErrors.push(item.name);
-              continue;
-            }
-            if (product.stockQuantity < item.quantity) {
-              console.error(
-                `Insufficient stock during recovery for ${item.name}: ` +
-                  `available=${product.stockQuantity}, required=${item.quantity}`
-              );
-              stockErrors.push(`${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`);
-              continue;
-            }
-            product.stockQuantity -= item.quantity;
-            await product.save();
-          }
+    if (!order) {
+      console.error(`Order not found for reference: ${reference}, orderNumber: ${orderNumber}`);
+      return NextResponse.json({ message: "Order not found" }, { status: 404 });
+    }
 
-          if (stockErrors.length > 0) {
-            console.error(`Stock recovery errors:`, stockErrors);
-            return NextResponse.json(
-              {
-                success: false,
-                message: `Payment verified but stock deduction had errors: ${stockErrors.join(", ")}. Please contact support.`,
-              },
-              { status: 500 }
-            );
-          }
-
-          await Order.findOneAndUpdate(
-            { orderNumber },
-            { stockDeducted: true }
-          );
-          return NextResponse.json({
-            success: true,
-            order: existingOrder,
-            message: "Order verified and stock deducted (recovery)",
-          });
-        }
-      }
+    // Ownership: logged-in customers may only verify their own orders.
+    // Legacy guest orders (no userId) remain verifiable by reference.
+    if (order.userId && order.userId !== customer.id) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 
     const transaction = await paystack.transaction.verify(reference);
@@ -100,13 +103,10 @@ export async function POST(request: NextRequest) {
     if (!transaction.status) {
       console.error(`Paystack verification failed: ${transaction.message}`);
 
-      if (orderNumber) {
+      if (order.paymentStatus === "pending") {
         await Order.findOneAndUpdate(
-          { orderNumber },
-          {
-            paymentStatus: "failed",
-            orderStatus: "Cancelled",
-          }
+          { _id: order._id, paymentStatus: "pending" },
+          { paymentStatus: "failed", orderStatus: "Cancelled" }
         );
       }
 
@@ -121,9 +121,9 @@ export async function POST(request: NextRequest) {
     if (paymentData.status !== "success") {
       console.error(`Payment not successful: ${paymentData.status}`);
 
-      if (orderNumber) {
+      if (order.paymentStatus === "pending") {
         await Order.findOneAndUpdate(
-          { orderNumber },
+          { _id: order._id, paymentStatus: "pending" },
           {
             paymentStatus: paymentData.status === "abandoned" ? "cancelled" : "failed",
             orderStatus: "Cancelled",
@@ -141,63 +141,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let orderForStockDeduction = null;
-    if (orderNumber) {
-      orderForStockDeduction = await Order.findOne({ orderNumber });
+    // Idempotent pending -> paid transition. Only one caller (verify or webhook)
+    // wins the atomic update; the other receives "already verified".
+    const updatedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, paymentStatus: "pending" },
+      { paymentStatus: "paid", orderStatus: "Paid" },
+      { new: true }
+    );
+
+    if (!updatedOrder) {
+      // Already processed by a concurrent verify/webhook call.
+      const current = await Order.findById(order._id);
+      return NextResponse.json({
+        success: true,
+        order: current,
+        message: "Order already verified",
+      });
     }
-    if (!orderForStockDeduction) {
-      orderForStockDeduction = await Order.findOne({ paymentReference: reference });
-    }
 
-    if (!orderForStockDeduction) {
-      console.error(`Order not found for reference: ${reference}, orderNumber: ${orderNumber}`);
-      return NextResponse.json(
-        { message: "Order not found" },
-        { status: 404 }
-      );
-    }
-
-    if (orderForStockDeduction.stockDeducted === false) {
-      const stockErrors: string[] = [];
-
-      for (const item of orderForStockDeduction.items) {
-        const product = await Product.findById(item.productId);
-        if (!product) {
-          console.error(`Product not found: ${item.productId} (${item.name})`);
-          stockErrors.push(`${item.name} (product not found)`);
-          continue;
-        }
-
-        if (product.stockQuantity < item.quantity) {
-          console.error(
-            `CRITICAL: Insufficient stock for ${item.name}: ` +
-              `available=${product.stockQuantity}, required=${item.quantity}`
-          );
-          stockErrors.push(
-            `${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`
-          );
-          continue;
-        }
-
-        const oldStock = product.stockQuantity;
-        product.stockQuantity -= item.quantity;
-        await product.save();
-
-        const verifyProduct = await Product.findById(item.productId);
-        if (!verifyProduct) {
-          console.error(`FAILED to verify product after save!`);
-        }
-      }
+    // Deduct stock exactly once, guarded by the stockDeducted flag.
+    if (order.stockDeducted === false) {
+      const stockErrors = await deductStockForOrder(order);
 
       if (stockErrors.length > 0) {
         console.error(`Stock deduction errors:`, stockErrors);
         await Order.findOneAndUpdate(
-          { _id: orderForStockDeduction._id },
-          {
-            paymentStatus: "paid",
-            orderStatus: "Paid",
-            stockDeducted: false,
-          }
+          { _id: order._id },
+          { paymentStatus: "paid", orderStatus: "Paid", stockDeducted: false }
         );
         return NextResponse.json(
           {
@@ -208,23 +178,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      await Order.findOneAndUpdate(
-        { _id: orderForStockDeduction._id },
-        { stockDeducted: true }
-      );
+      await Order.findOneAndUpdate({ _id: order._id }, { stockDeducted: true });
     }
 
-    const updatedOrder = await Order.findOneAndUpdate(
-      { _id: orderForStockDeduction._id },
-      {
-        paymentStatus: "paid",
-        orderStatus: "Paid",
-      },
-      { new: true }
-    );
+    const finalOrder = await Order.findById(order._id);
 
-    if (!updatedOrder) {
-      console.error(`Order not found after update: ${orderForStockDeduction.orderNumber}`);
+    if (!finalOrder) {
+      console.error(`Order not found after update: ${order.orderNumber}`);
       return NextResponse.json(
         { message: "Order not found" },
         { status: 404 }
@@ -233,7 +193,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      order: updatedOrder,
+      order: finalOrder,
       message: "Payment verified successfully",
     });
   } catch (error) {

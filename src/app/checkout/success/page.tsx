@@ -34,6 +34,7 @@ function CheckoutSuccessContent() {
   } | null>(null);
   const [isVerifying, setIsVerifying] = useState(true);
   const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
 
   const reference = searchParams.get("reference");
   const orderNumber = searchParams.get("order");
@@ -95,6 +96,9 @@ function CheckoutSuccessContent() {
 
           // Clear the cart after successful payment
           clearCart();
+
+          // Remember the order id so we can redirect to the order page
+          setOrderId(order._id || order.id);
         } else {
           console.error("[Success DEBUG] Verify returned success=false or no order:", data.message);
           setVerificationError(data.message || "Unable to verify order");
@@ -110,6 +114,15 @@ function CheckoutSuccessContent() {
 
     verifyPayment();
   }, [reference, orderNumber, router, clearCart]);
+
+  // Auto-redirect to the order page a few seconds after successful verification
+  useEffect(() => {
+    if (!orderId) return;
+    const timer = setTimeout(() => {
+      router.push(`/account/orders/${orderId}?paid=1`);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [orderId, router]);
 
   return (
     <main className="pt-20">
@@ -244,14 +257,6 @@ function CheckoutSuccessContent() {
                 </div>
               </div>
 
-              {/* Confirmation Email Note */}
-              <p className="text-sm text-brand-gray mb-8">
-                A confirmation email will be sent to{" "}
-                <span className="font-medium text-brand-black">
-                  {orderDetails?.customer.email}
-                </span>
-              </p>
-
               {/* WhatsApp Support */}
               <div className="w-full bg-brand-sand/30 rounded-premium p-6 mb-8">
                 <h3 className="font-heading text-lg text-brand-black mb-2">
@@ -275,12 +280,28 @@ function CheckoutSuccessContent() {
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row gap-4 w-full">
-                <Link
-                  href="/shop"
-                  className="flex-1 px-6 py-3 bg-brand-black text-brand-white text-center rounded-premium font-medium hover:bg-brand-charcoal transition-colors"
-                >
-                  Continue Shopping
-                </Link>
+                {orderId ? (
+                  <>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      onClick={() => router.push(`/account/orders/${orderId}?paid=1`)}
+                      className="w-full py-3 text-center font-medium"
+                    >
+                      View my order
+                    </Button>
+                    <p className="mt-2 text-xs text-brand-gray text-center">
+                      You&apos;ll be redirected to your order automatically in a few seconds.
+                    </p>
+                  </>
+                ) : (
+                  <Link
+                    href="/shop"
+                    className="flex-1 px-6 py-3 bg-brand-black text-brand-white text-center rounded-premium font-medium hover:bg-brand-charcoal transition-colors"
+                  >
+                    Continue Shopping
+                  </Link>
+                )}
                 <Link
                   href="/"
                   className="flex-1 px-6 py-3 border border-brand-black text-brand-black text-center rounded-premium font-medium hover:bg-brand-black hover:text-brand-white transition-colors"

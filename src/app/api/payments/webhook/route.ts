@@ -6,6 +6,37 @@ import Product from "@/models/Product";
 
 const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
 
+async function deductStockForOrder(order: any): Promise<string[]> {
+  const stockErrors: string[] = [];
+
+  for (const item of order.items) {
+    const product = await Product.findById(item.productId);
+    if (!product) {
+      console.error("Product not found:", item.productId);
+      stockErrors.push(`${item.name} (product not found)`);
+      continue;
+    }
+
+    if (product.stockQuantity < item.quantity) {
+      console.error(
+        "Insufficient stock for",
+        item.name,
+        "available:",
+        product.stockQuantity,
+        "required:",
+        item.quantity
+      );
+      stockErrors.push(`${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`);
+      continue;
+    }
+
+    product.stockQuantity -= item.quantity;
+    await product.save();
+  }
+
+  return stockErrors;
+}
+
 export async function POST(request: NextRequest) {
   const paystackSignature = request.headers.get("x-paystack-signature");
   if (!paystackSignature) {
@@ -65,42 +96,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, message: "Order not found" });
     }
 
-    if (order.paymentStatus === "paid" && order.stockDeducted === true) {
+    // Idempotent pending -> paid transition. Only one caller (webhook or verify)
+    // wins the atomic update; the other receives "Already processed".
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, paymentStatus: "pending" },
+      { paymentStatus: "paid", orderStatus: "Paid" },
+      { new: true }
+    );
+
+    if (!updated) {
       return NextResponse.json({ received: true, message: "Already processed" });
     }
 
-    await Order.findOneAndUpdate(
-      { _id: order._id },
-      { paymentStatus: "paid", orderStatus: "Paid" }
-    );
-
+    // Deduct stock exactly once, guarded by the stockDeducted flag.
     if (order.stockDeducted === false) {
-      const stockErrors: string[] = [];
-
-      for (const item of order.items) {
-        const product = await Product.findById(item.productId);
-        if (!product) {
-          console.error("Product not found:", item.productId);
-          stockErrors.push(`${item.name} (product not found)`);
-          continue;
-        }
-
-        if (product.stockQuantity < item.quantity) {
-          console.error(
-            "Insufficient stock for",
-            item.name,
-            "available:",
-            product.stockQuantity,
-            "required:",
-            item.quantity
-          );
-          stockErrors.push(`${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`);
-          continue;
-        }
-
-        product.stockQuantity -= item.quantity;
-        await product.save();
-      }
+      const stockErrors = await deductStockForOrder(order);
 
       if (stockErrors.length > 0) {
         console.error("Stock deduction errors:", stockErrors);

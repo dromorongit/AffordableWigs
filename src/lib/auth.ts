@@ -2,7 +2,17 @@ import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { IAdmin } from "@/models";
 
-const JWT_SECRET = process.env.JWT_SECRET || "affordable-wigs-gh-secret-key-change-in-production";
+// JWT secret: never fall back to a hardcoded value in production. In
+// development a clearly-labelled dev-only fallback is allowed so the app
+// can run without configuring JWT_SECRET locally.
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production" && !secret) {
+    throw new Error("JWT_SECRET is required in production");
+  }
+  return secret || "dev-only-insecure-jwt-secret-do-not-use-in-production";
+}
+
 const JWT_EXPIRES_IN = "7d";
 const COOKIE_NAME = "admin_token";
 
@@ -18,12 +28,12 @@ export function generateToken(admin: IAdmin): string {
     email: admin.email,
     name: admin.name,
   };
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN });
 }
 
 export function verifyToken(token: string): AdminPayload | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AdminPayload;
+    const decoded = jwt.verify(token, getJwtSecret()) as AdminPayload;
     return decoded;
   } catch {
     return null;
