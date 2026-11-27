@@ -35,6 +35,7 @@ export interface IOrder extends Document {
   currency: string;
   paymentReference?: string;
   paymentStatus: "pending" | "paid" | "failed" | "cancelled";
+  paymentFlagged?: boolean;
   orderStatus: "Processing" | "Paid" | "Shipped" | "Delivered" | "Cancelled";
   userId?: string;
   stockDeducted: boolean;
@@ -190,6 +191,10 @@ const OrderSchema = new Schema<IOrder>(
     paymentReference: {
       type: String,
       trim: true,
+    },
+    paymentFlagged: {
+      type: Boolean,
+      default: false,
     },
     paymentStatus: {
       type: String,

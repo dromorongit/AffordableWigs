@@ -5,6 +5,8 @@ import { Types } from "mongoose";
 import Order from "@/models/Order";
 import ProductReview from "@/models/ProductReview";
 import { validateInput, createProductReviewSchema } from "@/lib/validation";
+import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 // Demo mode flag - no database configured
 const DEMO_MODE = process.env.DEMO_MODE === "true" || !process.env.MONGODB_URI;
@@ -30,10 +32,32 @@ function reviewToJson(review: any) {
 }
 
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     const customer = await getCurrentCustomer();
     if (!customer) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    // Rate-limit review submission: 10 per hour per user id (falling back to IP)
+    const reviewIp = getClientIP(request.headers);
+    const reviewLimit = rateLimit(customer.id || reviewIp, RATE_LIMITS.REVIEW_SUBMIT);
+    if (!reviewLimit.allowed) {
+      return NextResponse.json(
+        {
+          message:
+            "You are submitting reviews too quickly. Please try again later.",
+          retryAfter: Math.ceil(reviewLimit.resetIn / 1000),
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": Math.ceil(reviewLimit.resetIn / 1000).toString(),
+          },
+        }
+      );
     }
 
     if (DEMO_MODE) {

@@ -6,15 +6,9 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { Header, Footer } from "@/components/layout";
 import { Container, Section, Button } from "@/components/ui";
+import { safeRedirect } from "@/lib/safeRedirect";
 
 export const dynamic = "force-dynamic";
-
-function isValidCallback(callback: string | null): boolean {
-  if (!callback) return false;
-  if (!callback.startsWith("/")) return false;
-  if (callback.startsWith("//")) return false;
-  return true;
-}
 
 function LoginContent({
   router,
@@ -25,7 +19,7 @@ function LoginContent({
 }) {
   const searchParams = useSearchParams();
   const rawCallback = searchParams.get("callback");
-  const callback = isValidCallback(rawCallback) ? rawCallback : null;
+  const callback = safeRedirect(rawCallback);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

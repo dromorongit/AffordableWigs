@@ -7,8 +7,12 @@ import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
 import { validateInput, paymentInitSchema } from "@/lib/validation";
 import { getCurrentCustomer } from "@/lib/customerAuth";
 import StylingService from "@/models/StylingService";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { computeDeliveryFee } from "@/lib/utils";
 
 const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
+
+const MAX_ORDER_QUANTITY = 100;
 
 function getProductionSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL;
@@ -45,6 +49,11 @@ function generateOrderNumber(): string {
 }
 
 export async function POST(request: NextRequest) {
+  // CSRF/origin guard for cookie-authenticated mutation. Never applied to the
+  // Paystack webhook (server-to-server, signature-authenticated).
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   const clientIP = getClientIP(request.headers);
   const rateLimitResult = rateLimit(clientIP, RATE_LIMITS.PAYMENT);
 
@@ -80,30 +89,57 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { customer, items, subtotal, stylingTotal = 0, shipping = 0, total, currency } = validation.data!;
+    const { customer, items } = validation.data!;
 
-    const frontendTotal = total;
-    const expectedTotal = subtotal + stylingTotal + shipping;
-
-    if (Math.abs(frontendTotal - expectedTotal) > 0.01) {
-      console.error("[Payment Init] Frontend total mismatch. Expected:", expectedTotal, "Got:", frontendTotal);
-      return NextResponse.json(
-        { message: "Invalid totals. Please refresh and try again." },
-        { status: 400 }
-      );
-    }
-
-    let serverStylingTotal = 0;
+    // Client-sent price/subtotal/total/shipping/currency are intentionally
+    // ignored: every money figure is recomputed server-side from the DB.
     const orderItems: IOrderItem[] = [];
+    let serverSubtotal = 0;
+    let serverStylingTotal = 0;
 
     for (const item of items) {
-      const stylingId = item.stylingType || "none";
+      // Quantity must be a positive integer within a sane max.
+      const quantity = Number(item.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ORDER_QUANTITY) {
+        return NextResponse.json(
+          { message: `Invalid quantity for item ${item.product._id}. Must be an integer between 1 and ${MAX_ORDER_QUANTITY}.` },
+          { status: 400 }
+        );
+      }
+
+      // Load the product from the DB; never trust client-sent price/name.
+      const product = await Product.findById(item.product._id).lean();
+      if (!product) {
+        return NextResponse.json(
+          { message: `Product not found: ${item.product._id}` },
+          { status: 400 }
+        );
+      }
+      if (!product.isActive) {
+        return NextResponse.json(
+          { message: `Product is not active: ${product.name}` },
+          { status: 400 }
+        );
+      }
+      if (product.stockQuantity < quantity) {
+        return NextResponse.json(
+          {
+            message: `Insufficient stock for "${product.name}" (requested: ${quantity}, available: ${product.stockQuantity}).`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const unitPrice = Number(product.price);
+      serverSubtotal += unitPrice * quantity;
+
       let stylingName = "No Styling";
       let stylingPrice = 0;
       let estimatedDuration = "";
+      const stylingId = item.stylingType || "none";
 
       if (stylingId !== "none") {
-        const stylingService = await StylingService.findById(stylingId);
+        const stylingService = await StylingService.findById(stylingId).lean();
         if (!stylingService || !stylingService.isActive) {
           return NextResponse.json(
             { message: `Invalid styling service selected: ${stylingId}` },
@@ -111,19 +147,19 @@ export async function POST(request: NextRequest) {
           );
         }
         stylingName = stylingService.name;
-        stylingPrice = stylingService.price;
+        stylingPrice = Number(stylingService.price);
         estimatedDuration = stylingService.estimatedDuration || "";
       }
 
-      serverStylingTotal += stylingPrice * (item.quantity || 1);
+      serverStylingTotal += stylingPrice * quantity;
 
       orderItems.push({
         productId: item.product._id,
-        name: item.product.name,
-        slug: item.product.slug,
-        price: item.product.price,
-        quantity: item.quantity,
-        mainImage: item.product.mainImage,
+        name: product.name, // DB-derived snapshot
+        slug: product.slug,
+        price: unitPrice, // DB-derived snapshot
+        quantity,
+        mainImage: product.mainImage,
         stylingType: stylingId,
         stylingName,
         stylingPrice,
@@ -132,73 +168,19 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (Math.abs(serverStylingTotal - stylingTotal) > 0.01) {
-      console.error("[Payment Init] Styling price mismatch. Server calculated:", serverStylingTotal, "Frontend provided:", stylingTotal);
-      return NextResponse.json(
-        { message: "Styling prices have changed. Please refresh and try again." },
-        { status: 400 }
-      );
-    }
-
-    const serverShipping = shipping || 0;
-    const serverSubtotal = subtotal || 0;
-    const serverTotal = serverSubtotal + serverStylingTotal + serverShipping;
+    const { deliveryFee, shipping } = computeDeliveryFee(serverSubtotal);
+    const serverTotal = serverSubtotal + serverStylingTotal + shipping;
 
     const orderNumber = generateOrderNumber();
-
-    const outOfStockItems: string[] = [];
-    const insufficientStockItems: { name: string; requested: number; available: number }[] = [];
-
-    for (const item of orderItems) {
-      const product = await Product.findById(item.productId);
-      if (!product) {
-        return NextResponse.json(
-          { message: `Product not found: ${item.name}` },
-          { status: 400 }
-        );
-      }
-      if (product.stockQuantity < item.quantity) {
-        insufficientStockItems.push({
-          name: item.name,
-          requested: item.quantity,
-          available: product.stockQuantity,
-        });
-      } else if (product.stockQuantity === 0) {
-        outOfStockItems.push(item.name);
-      }
-    }
-
-    if (outOfStockItems.length > 0) {
-      console.error("[Payment Init] Out of stock:", outOfStockItems);
-      return NextResponse.json(
-        {
-          message: `The following item(s) are out of stock: ${outOfStockItems.join(", ")}. Please remove them from your cart.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    if (insufficientStockItems.length > 0) {
-      const details = insufficientStockItems
-        .map((i) => `${i.name} (requested: ${i.requested}, available: ${i.available})`)
-        .join(", ");
-      console.error("[Payment Init] Insufficient stock:", details);
-      return NextResponse.json(
-        {
-          message: `Insufficient stock for: ${details}. Please reduce quantities in your cart.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    const amountInKobo = Math.round(serverTotal * 100);
 
     const siteUrl = getProductionSiteUrl();
     const paystackReference = `${orderNumber}-${Date.now()}`;
     const callbackUrl = `${siteUrl}/checkout/success?reference=${encodeURIComponent(paystackReference)}&order=${encodeURIComponent(orderNumber)}`;
 
+    const amountInPesewas = Math.round(serverTotal * 100);
+
     const transaction = await paystack.transaction.initialize({
-      amount: amountInKobo,
+      amount: amountInPesewas,
       email: customer.email,
       name: customer.fullName,
       currency: "GHS",
@@ -240,9 +222,9 @@ export async function POST(request: NextRequest) {
       items: orderItems,
       subtotal: serverSubtotal,
       stylingTotal: serverStylingTotal,
-      shipping: serverShipping,
+      shipping,
       total: serverTotal,
-      currency: currency || "GHS",
+      currency: "GHS", // server-fixed; client-sent currency ignored
       paymentReference: transaction.data.reference,
       paymentStatus: "pending",
       orderStatus: "Processing",
@@ -257,6 +239,15 @@ export async function POST(request: NextRequest) {
       authorizationUrl: transaction.data.authorization_url,
       reference: transaction.data.reference,
       orderNumber,
+      // Server-computed totals; the UI should display these (a tampered client
+      // total never changes the amount charged to Paystack).
+      subtotal: serverSubtotal,
+      stylingTotal: serverStylingTotal,
+      shipping,
+      deliveryFee,
+      total: serverTotal,
+      currency: "GHS",
+      amountInPesewas,
     });
   } catch (error) {
     console.error("[Payment Init] Error:", error);

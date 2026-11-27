@@ -3,6 +3,7 @@ import Product from "@/models/Product";
 import Category from "@/models/Category";
 import Service from "@/models/Service";
 import Review from "@/models/Review";
+import { escapeRegex } from "@/lib/utils";
 
 export interface ProductSortOption {
   label: string;
@@ -120,8 +121,8 @@ export async function getProducts(query: GetProductsQuery = {}) {
     // Search filter (searches name and tags)
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { tags: { $in: [new RegExp(search, "i")] } },
+        { name: { $regex: escapeRegex(search) } },
+        { tags: { $in: [escapeRegex(search)] } },
       ];
     }
 
@@ -177,8 +178,8 @@ export async function getProductsCount(query: Omit<GetProductsQuery, "page" | "l
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { tags: { $in: [new RegExp(search, "i")] } },
+        { name: { $regex: escapeRegex(search) } },
+        { tags: { $in: [escapeRegex(search)] } },
       ];
     }
 

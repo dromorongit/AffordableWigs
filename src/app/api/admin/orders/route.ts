@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
 import { getCurrentAdmin } from "@/lib/auth";
+import { escapeRegex } from "@/lib/utils";
 
 // GET - List all orders (paid only)
 export async function GET(request: NextRequest) {
@@ -37,11 +38,12 @@ export async function GET(request: NextRequest) {
 
     // Search by order number or customer name/email
     if (search) {
+      const searchRegex = escapeRegex(search);
       query.$or = [
-        { orderNumber: { $regex: search, $options: "i" } },
-        { "customer.fullName": { $regex: search, $options: "i" } },
-        { "customer.email": { $regex: search, $options: "i" } },
-        { "customer.phone": { $regex: search, $options: "i" } },
+        { orderNumber: { $regex: searchRegex } },
+        { "customer.fullName": { $regex: searchRegex } },
+        { "customer.email": { $regex: searchRegex } },
+        { "customer.phone": { $regex: searchRegex } },
       ];
     }
 

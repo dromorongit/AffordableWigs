@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateInput, profileUpdateSchema } from "@/lib/validation";
 import { getCurrentCustomer } from "@/lib/customerAuth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 // Demo mode flag
 const DEMO_MODE = process.env.DEMO_MODE === "true" || !process.env.MONGODB_URI;
@@ -77,6 +78,9 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     // Get current customer from cookie
     const customerPayload = await getCurrentCustomer();

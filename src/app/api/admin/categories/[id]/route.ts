@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Category from "@/models/Category";
 import { getCurrentAdmin } from "@/lib/auth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 // GET - Get single category
 export async function GET(
@@ -38,6 +39,9 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const originResponse = cookieAuthOriginGuard(request);
+    if (originResponse) return originResponse;
+
     const admin = await getCurrentAdmin();
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -105,6 +109,9 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const originResponse = cookieAuthOriginGuard(request);
+    if (originResponse) return originResponse;
+
     const admin = await getCurrentAdmin();
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

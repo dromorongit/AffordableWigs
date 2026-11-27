@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Service from "@/models/Service";
 import { getCurrentAdmin } from "@/lib/auth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 // GET - List all services
 export async function GET(request: NextRequest) {
@@ -38,6 +39,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Create a new service
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     const admin = await getCurrentAdmin();
     if (!admin) {

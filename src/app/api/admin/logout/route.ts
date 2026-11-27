@@ -1,7 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { removeAuthCookie } from "@/lib/auth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     await removeAuthCookie();
     return NextResponse.json({ success: true });

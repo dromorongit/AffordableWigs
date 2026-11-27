@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Review from "@/models/Review";
 import { getCurrentAdmin } from "@/lib/auth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 // GET - List all reviews
 export async function GET(request: NextRequest) {
@@ -47,6 +48,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Create a new review
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     const admin = await getCurrentAdmin();
     if (!admin) {

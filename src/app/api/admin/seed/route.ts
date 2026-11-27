@@ -1,13 +1,21 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Admin from "@/models/Admin";
+import { getCurrentAdmin } from "@/lib/auth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
-// Disable admin seed in production - use environment variable to enable if needed
-const ADMIN_SEED_ENABLED = process.env.NODE_ENV !== "production" || process.env.ALLOW_ADMIN_SEED === "true";
+// Admin seed endpoint.
+// - Never allowed in production unless ALLOW_ADMIN_SEED=true is explicitly set.
+// - The first admin may be bootstrapped without an existing admin ONLY when
+//   ALLOW_ADMIN_SEED=true AND no admin currently exists in the database.
+// - Otherwise an authenticated admin (getCurrentAdmin()) is required.
+export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
 
-export async function POST() {
-  // Disable in production unless explicitly enabled via env var
-  if (!ADMIN_SEED_ENABLED) {
+  const allowAdminSeed = process.env.ALLOW_ADMIN_SEED === "true";
+
+  if (process.env.NODE_ENV === "production" && !allowAdminSeed) {
     return NextResponse.json(
       { error: "Admin seed endpoint is disabled in production" },
       { status: 403 }
@@ -17,40 +25,46 @@ export async function POST() {
   try {
     await connectDB();
 
-    // Check if admin already exists
-    const existingAdmin = await Admin.findOne({ email: "admin@affordablewigsgh.com" });
-    
-    if (existingAdmin) {
+    const existingAdmin = await Admin.findOne();
+
+    if (!existingAdmin) {
+      // Bootstrap: create the first admin. Only allowed with the explicit flag.
+      if (!allowAdminSeed) {
+        return NextResponse.json(
+          { error: "Bootstrapping the first admin requires ALLOW_ADMIN_SEED=true" },
+          { status: 403 }
+        );
+      }
+
+      // Create initial admin - password should be changed in production
+      const admin = await Admin.create({
+        email: "admin@affordablewigsgh.com",
+        password: "ChangeMe123!", // Default password - MUST be changed in production
+        name: "Admin",
+      });
+
       return NextResponse.json(
-        { message: "Admin already exists" },
-        { status: 200 }
+        {
+          message: "Admin created successfully",
+          admin: { email: admin.email, name: admin.name },
+          warning: "Please change the default password immediately!",
+        },
+        { status: 201 }
       );
     }
 
-    // Create initial admin - password should be changed in production
-    // Using a complex default password that should be changed
-    const admin = await Admin.create({
-      email: "admin@affordablewigsgh.com",
-      password: "ChangeMe123!", // Default password - MUST be changed in production
-      name: "Admin",
-    });
+    // An admin already exists: require authentication as an admin.
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     return NextResponse.json(
-      { 
-        message: "Admin created successfully",
-        admin: {
-          email: admin.email,
-          name: admin.name
-        },
-        warning: "Please change the default password immediately!"
-      },
-      { status: 201 }
+      { message: "Admin already exists" },
+      { status: 200 }
     );
   } catch (error) {
     console.error("Error creating admin:", error);
-    return NextResponse.json(
-      { error: "Failed to create admin" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to create admin" }, { status: 500 });
   }
 }

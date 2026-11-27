@@ -4,6 +4,8 @@ import Product from "@/models/Product";
 import { getCurrentAdmin } from "@/lib/auth";
 import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
 import { validateInput, productSchema } from "@/lib/validation";
+import { escapeRegex } from "@/lib/utils";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 // GET - List all products with optional filtering
 export async function GET(request: NextRequest) {
@@ -26,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     // Search by name
     if (search) {
-      query.name = { $regex: search, $options: "i" };
+      query.name = { $regex: escapeRegex(search) };
     }
 
     // Filter by category
@@ -71,6 +73,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Create a new product
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   // Apply rate limiting
   const clientIP = getClientIP(request.headers);
   const rateLimitResult = rateLimit(clientIP, RATE_LIMITS.ADMIN_API);

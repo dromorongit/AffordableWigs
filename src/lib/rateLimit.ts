@@ -85,6 +85,10 @@ export const RATE_LIMITS = {
   
   // Relaxed: 60 requests per minute (for general API)
   GENERAL: { windowMs: 60000, maxRequests: 60 },
+
+  // Tighter: 10 requests per hour per user (falling back to IP) for review
+  // submission, which is write-heavy and abuse-prone.
+  REVIEW_SUBMIT: { windowMs: 60 * 60 * 1000, maxRequests: 10 },
 };
 
 /**

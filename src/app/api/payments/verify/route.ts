@@ -6,6 +6,7 @@ import Product from "@/models/Product";
 import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
 import { validateInput, paymentVerifySchema } from "@/lib/validation";
 import { getCurrentCustomer } from "@/lib/customerAuth";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
 
@@ -38,7 +39,29 @@ async function deductStockForOrder(order: any): Promise<string[]> {
   return stockErrors;
 }
 
+/**
+ * Compare the amount Paystack reports (in pesewas) against the order total
+ * stored in the DB (in GHS), and check the currency. Logs clearly when they
+ * differ; the caller must NOT mark the order paid.
+ */
+function logAmountMismatch(order: any, paymentData: any): void {
+  const expectedAmount = Math.round((order.total || 0) * 100);
+  const actualAmount = Number(paymentData.amount) || 0;
+
+  console.error("[Payment Verify] AMOUNT/CURRENCY MISMATCH — order not marked paid", {
+    orderNumber: order.orderNumber,
+    orderTotal: order.total,
+    orderCurrency: order.currency,
+    expectedAmount,
+    actualAmount: paymentData.amount,
+    paystackCurrency: paymentData.currency,
+  });
+}
+
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   const clientIP = getClientIP(request.headers);
   const rateLimitResult = rateLimit(clientIP, RATE_LIMITS.PAYMENT);
 
@@ -92,6 +115,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Order not found" }, { status: 404 });
     }
 
+    // A reference/number mix-up must not mark a different order paid.
+    if (order.paymentReference && order.paymentReference !== reference) {
+      return NextResponse.json(
+        { message: "Payment reference does not match this order" },
+        { status: 400 }
+      );
+    }
+
     // Ownership: logged-in customers may only verify their own orders.
     // Legacy guest orders (no userId) remain verifiable by reference.
     if (order.userId && order.userId !== customer.id) {
@@ -141,6 +172,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Server-authoritative check: Paystack's amount (pesewas) and currency
+    // must match the order total stored in the DB before we mark it paid.
+    const expectedAmount = Math.round((order.total || 0) * 100);
+    const actualAmount = Number(paymentData.amount) || 0;
+    const currencyOk =
+      String(paymentData.currency || "GHS").toUpperCase() ===
+      String(order.currency || "GHS").toUpperCase();
+
+    if (actualAmount !== expectedAmount || !currencyOk) {
+      logAmountMismatch(order, paymentData);
+      await Order.findOneAndUpdate({ _id: order._id }, { paymentFlagged: true });
+      return NextResponse.json(
+        {
+          message: "Payment amount does not match the order total",
+          expectedAmount,
+          actualAmount,
+          expectedCurrency: order.currency,
+          paystackCurrency: paymentData.currency,
+        },
+        { status: 409 }
+      );
+    }
+
     // Idempotent pending -> paid transition. Only one caller (verify or webhook)
     // wins the atomic update; the other receives "already verified".
     const updatedOrder = await Order.findOneAndUpdate(
@@ -159,9 +213,11 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Deduct stock exactly once, guarded by the stockDeducted flag.
-    if (order.stockDeducted === false) {
-      const stockErrors = await deductStockForOrder(order);
+    // Stock deduction depends ONLY on winning the atomic pending->paid update
+    // above (fresh `updatedOrder` doc), never on a stale stockDeducted snapshot
+    // read before the update.
+    if (updatedOrder.stockDeducted === false) {
+      const stockErrors = await deductStockForOrder(updatedOrder);
 
       if (stockErrors.length > 0) {
         console.error(`Stock deduction errors:`, stockErrors);

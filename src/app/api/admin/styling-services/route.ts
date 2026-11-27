@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import StylingService from "@/models/StylingService";
 import { getCurrentAdmin } from "@/lib/auth";
+import { escapeRegex } from "@/lib/utils";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -24,10 +26,11 @@ export async function GET(request: NextRequest) {
     const query: any = {};
 
     if (search) {
+      const searchRegex = escapeRegex(search);
       query.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { slug: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
+        { name: { $regex: searchRegex } },
+        { slug: { $regex: searchRegex } },
+        { description: { $regex: searchRegex } },
       ];
     }
 
@@ -67,6 +70,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     const admin = await getCurrentAdmin();
     if (!admin) {

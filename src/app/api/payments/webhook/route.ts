@@ -56,7 +56,11 @@ export async function POST(request: NextRequest) {
     .update(rawBody)
     .digest("hex");
 
-  if (computedSignature !== paystackSignature) {
+  // Constant-time comparison. Check buffer lengths first (timingSafeEqual
+  // throws on unequal lengths), then compare the HMAC over the raw body.
+  const a = Buffer.from(computedSignature, "utf8");
+  const b = Buffer.from(paystackSignature, "utf8");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     console.error("Signature mismatch — rejecting");
     return NextResponse.json(
       { message: "Invalid signature" },
@@ -64,7 +68,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let event: { event: string; data: { reference: string; status: string; [key: string]: unknown } };
+  let event: { event: string; data: { reference: string; status: string; amount?: number; currency?: string; [key: string]: unknown } };
   try {
     event = JSON.parse(rawBody);
   } catch {
@@ -76,7 +80,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true });
   }
 
-  const { reference, status: paystackStatus } = event.data;
+  const { reference, status: paystackStatus, amount, currency } = event.data;
 
   if (paystackStatus !== "success") {
     return NextResponse.json({ received: true });
@@ -85,15 +89,43 @@ export async function POST(request: NextRequest) {
   try {
     await connectDB();
 
+    // Exact reference lookup only: a fuzzy prefix match could finalize a
+    // different order whose reference happens to start with the same bytes.
     let order = await Order.findOne({ paymentReference: reference });
-    if (!order) {
-      console.warn("No order found for reference:", reference, "— trying reference without timestamp suffix");
-      order = await Order.findOne({ paymentReference: { $regex: `^${reference.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` } });
-    }
 
     if (!order) {
       console.error("Order not found for reference:", reference, "— cannot finalize");
       return NextResponse.json({ received: true, message: "Order not found" });
+    }
+
+    // Server-authoritative check before marking paid: amount (pesewas) and
+    // currency must match the order total stored in the DB.
+    const expectedAmount = Math.round((order.total || 0) * 100);
+    const actualAmount = Number(amount) || 0;
+    const currencyOk =
+      String(currency || "GHS").toUpperCase() === String(order.currency || "GHS").toUpperCase();
+
+    if (actualAmount !== expectedAmount || !currencyOk) {
+      console.error("Webhook AMOUNT/CURRENCY MISMATCH — order not marked paid", {
+        reference,
+        orderNumber: order.orderNumber,
+        orderTotal: order.total,
+        orderCurrency: order.currency,
+        expectedAmount,
+        actualAmount: amount,
+        webhookCurrency: currency,
+      });
+      await Order.findOneAndUpdate({ _id: order._id }, { paymentFlagged: true });
+      return NextResponse.json(
+        {
+          received: true,
+          success: false,
+          message: "Payment amount does not match the order total",
+          expectedAmount,
+          actualAmount,
+        },
+        { status: 400 }
+      );
     }
 
     // Idempotent pending -> paid transition. Only one caller (webhook or verify)
@@ -108,9 +140,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, message: "Already processed" });
     }
 
-    // Deduct stock exactly once, guarded by the stockDeducted flag.
-    if (order.stockDeducted === false) {
-      const stockErrors = await deductStockForOrder(order);
+    // Stock deduction depends ONLY on the result of the atomic pending->paid
+    // update above (`updated`), never on a stale stockDeducted snapshot read
+    // earlier.
+    if (updated.stockDeducted === false) {
+      const stockErrors = await deductStockForOrder(updated);
 
       if (stockErrors.length > 0) {
         console.error("Stock deduction errors:", stockErrors);
@@ -130,8 +164,6 @@ export async function POST(request: NextRequest) {
 
       await Order.findOneAndUpdate({ _id: order._id }, { stockDeducted: true });
     }
-
-    const updatedOrder = await Order.findById(order._id);
 
     return NextResponse.json({
       received: true,

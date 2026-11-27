@@ -6,13 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { Header, Footer } from "@/components/layout";
 import { Container, Section, Button } from "@/components/ui";
-
-function isValidCallback(callback: string | null): boolean {
-  if (!callback) return false;
-  if (!callback.startsWith("/")) return false;
-  if (callback.startsWith("//")) return false;
-  return true;
-}
+import { safeRedirect } from "@/lib/safeRedirect";
 
 function RegisterContent({
   router,
@@ -23,7 +17,7 @@ function RegisterContent({
 }) {
   const searchParams = useSearchParams();
   const rawCallback = searchParams.get("callback");
-  const callback = isValidCallback(rawCallback) ? rawCallback : null;
+  const callback = safeRedirect(rawCallback);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

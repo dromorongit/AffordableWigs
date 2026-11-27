@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdmin } from "@/lib/auth";
 import { uploadImage } from "@/lib/cloudinary";
+import { cookieAuthOriginGuard } from "@/lib/originCheck";
 
 export async function POST(request: NextRequest) {
+  const originResponse = cookieAuthOriginGuard(request);
+  if (originResponse) return originResponse;
+
   try {
     const admin = await getCurrentAdmin();
     if (!admin) {
