@@ -8,3 +8,4 @@ export { ServicesSection } from "./ServicesSection";
 export { WhyChooseUsSection } from "./WhyChooseUsSection";
 export { TestimonialsPreviewSection } from "./TestimonialsPreviewSection";
 export { CTASection } from "./CTASection";
+export { ChristmasBanner } from "./ChristmasBanner";

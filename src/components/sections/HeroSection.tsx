@@ -27,9 +27,13 @@ function AnimatedCounter({ target, suffix = "", duration = 2000 }: { target: num
   return <span>{count}{suffix}</span>;
 }
 
-export function HeroSection() {
+export function HeroSection({ hasBannerAbove = false }: { hasBannerAbove?: boolean }) {
   return (
-    <Section background="cream" padding="none" className="pt-20">
+    <Section
+      background="cream"
+      padding="none"
+      className={hasBannerAbove ? "" : "pt-20"}
+    >
       <div className="relative min-h-[90vh] flex items-center">
         {/* Background Pattern */}
         <div className="absolute inset-0 overflow-hidden">

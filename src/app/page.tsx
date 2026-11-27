@@ -9,6 +9,7 @@ import {
   TestimonialsPreviewSection,
   ServicesSection,
   CTASection,
+  ChristmasBanner,
 } from "@/components/sections";
 
 export default function HomePage() {
@@ -16,7 +17,8 @@ export default function HomePage() {
     <>
       <Header />
       <main>
-        <HeroSection />
+        <ChristmasBanner />
+        <HeroSection hasBannerAbove />
         <CategoriesSection />
         <FeaturedProductsSection />
         <BestSellerProductsSection />

@@ -16,6 +16,7 @@ interface ShopPageProps {
     search?: string;
     sort?: string;
     page?: string;
+    isCombo?: string;
     combo?: string;
   }>;
 }
@@ -62,14 +63,17 @@ function FilterBarLoading() {
 
 export default async function ShopPage({ searchParams }: ShopPageProps) {
   const params = await searchParams;
-  const { category, search, sort, page, combo } = params;
+  const { category, search, sort, page, isCombo, combo } = params;
+
+  // `isCombo` is the canonical flag; `combo` is still accepted for older links.
+  const comboOnly = isCombo === "true" || combo === "true";
 
   // Build query parameters
   const query = {
     category,
     search,
     sort: sort || "-createdAt",
-    combo: combo === "true",
+    combo: comboOnly,
     page: page ? parseInt(page) : 1,
   };
 
@@ -77,7 +81,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
   const [products, categories, totalProducts] = await Promise.all([
     getProducts(query),
     getCategories(),
-    getProductsCount({ category, search }),
+    getProductsCount({ category, search, combo: comboOnly }),
   ]);
 
   // Review stats for all displayed products in a single query (no N+1)

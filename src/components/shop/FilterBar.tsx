@@ -16,16 +16,19 @@ export function FilterBar({ categories }: FilterBarProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [comboOnly, setComboOnly] = useState(searchParams.get("isCombo") === "true");
+  // Derived from the URL so the toggle always mirrors the active filter,
+  // including on back/forward navigation. `combo` is the legacy param.
+  const comboOnly =
+    searchParams.get("isCombo") === "true" || searchParams.get("combo") === "true";
 
   const setComboFilter = (checked: boolean) => {
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("combo");
     if (checked) {
       params.set("isCombo", "true");
     } else {
       params.delete("isCombo");
     }
-    setComboOnly(checked);
     router.push(`/shop?${params.toString()}`);
   };
 
@@ -64,7 +67,7 @@ export function FilterBar({ categories }: FilterBarProps) {
               <div className="space-y-8">
                 <SearchBar />
             <button
-              onClick={() => setComboOnly(!comboOnly)}
+              onClick={() => setComboFilter(!comboOnly)}
               className={`w-full flex items-center justify-center gap-2 px-3 py-2 border rounded-premium text-sm transition-colors ${
                 comboOnly
                   ? "bg-orange-50 text-orange-700 border-orange-200"
@@ -86,7 +89,7 @@ export function FilterBar({ categories }: FilterBarProps) {
         <div className="sticky top-24 space-y-8">
           <SearchBar />
           <button
-            onClick={() => setComboOnly(!comboOnly)}
+            onClick={() => setComboFilter(!comboOnly)}
             className={`w-full flex items-center justify-center gap-2 px-3 py-2 border rounded-premium text-sm transition-colors ${
               comboOnly
                 ? "bg-orange-50 text-orange-700 border-orange-200"
