@@ -26,18 +26,20 @@ interface DashboardStats {
   percentageWithStyling: string;
   totalOrdersForPercentage: number;
   paymentFlaggedCount: number;
+  stockIssueCount: number;
 }
 
 async function getDashboardStats(): Promise<DashboardStats> {
   try {
     await connectDB();
 
-    const [totalProducts, totalCategories, totalOrdersCount, pendingReviewsCount, flaggedOrdersCount] = await Promise.all([
+    const [totalProducts, totalCategories, totalOrdersCount, pendingReviewsCount, flaggedOrdersCount, stockIssueCount] = await Promise.all([
       Product.countDocuments({ isActive: true }),
       Category.countDocuments({ isActive: true }),
       Order.countDocuments({ paymentStatus: "paid" }),
       ProductReview.countDocuments({ status: "pending" }),
       Order.countDocuments({ paymentFlagged: true }),
+      Order.countDocuments({ paymentStatus: "paid", stockIssue: true }),
     ]);
 
     const [stylingRevenueResult, totalStyledOrders, allServicesStats, topServices] = await Promise.all([
@@ -105,6 +107,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
       percentageWithStyling: totalOrdersCount > 0 ? ((totalStyledOrders / totalOrdersCount) * 100).toFixed(1) : "0",
       totalOrdersForPercentage: totalOrdersCount,
       paymentFlaggedCount: flaggedOrdersCount,
+      stockIssueCount,
     };
   } catch (error) {
     console.error("Error fetching dashboard stats:", error);
@@ -123,6 +126,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
       percentageWithStyling: "0",
       totalOrdersForPercentage: 0,
       paymentFlaggedCount: 0,
+      stockIssueCount: 0,
     };
   }
 }
@@ -218,6 +222,24 @@ export default async function AdminDashboardPage() {
                 className="text-2xl font-bold text-red-700 hover:underline"
               >
                 {stats.paymentFlaggedCount}
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Stock Issues */}
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-orange-100">
+          <div className="flex items-center">
+            <div className="w-12 h-12 bg-orange-50 rounded-lg flex items-center justify-center">
+              <FiAlertTriangle className="w-6 h-6 text-orange-700" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-500">Stock Issues</p>
+              <Link
+                href="/admin/orders?stockIssue=true"
+                className="text-2xl font-bold text-orange-700 hover:underline"
+              >
+                {stats.stockIssueCount}
               </Link>
             </div>
           </div>

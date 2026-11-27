@@ -12,6 +12,9 @@ export interface CartItemProduct {
     slug: string;
   };
   stockQuantity?: number;
+  isCombo?: boolean;
+  components?: { productId: string; name: string; slug: string; price: number; quantity: number }[];
+  comboEndsAt?: Date | string;
 }
 
 export interface CartItem {

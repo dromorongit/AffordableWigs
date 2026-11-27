@@ -37,6 +37,21 @@ export interface IProductPopulated {
   capSize?: string;
   laceType?: string;
   density?: string;
+  isCombo?: boolean;
+  comboItems?: { productId: Types.ObjectId; quantity: number }[];
+  comboEndsAt?: Date;
+  regularTotal?: number;
+  savings?: number;
+  availableQuantity?: number;
+  components?: Array<{
+    productId: string;
+    name: string;
+    slug: string;
+    mainImage: string;
+    price: number;
+    quantity: number;
+    stockQuantity: number;
+  }>;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FiFilter, FiX } from "react-icons/fi";
 import { CategoryFilter } from "./CategoryFilter";
 import { SortControl } from "./SortControl";
@@ -12,7 +13,21 @@ interface FilterBarProps {
 }
 
 export function FilterBar({ categories }: FilterBarProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [comboOnly, setComboOnly] = useState(searchParams.get("isCombo") === "true");
+
+  const setComboFilter = (checked: boolean) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (checked) {
+      params.set("isCombo", "true");
+    } else {
+      params.delete("isCombo");
+    }
+    setComboOnly(checked);
+    router.push(`/shop?${params.toString()}`);
+  };
 
   return (
     <>
@@ -48,6 +63,16 @@ export function FilterBar({ categories }: FilterBarProps) {
 
               <div className="space-y-8">
                 <SearchBar />
+            <button
+              onClick={() => setComboOnly(!comboOnly)}
+              className={`w-full flex items-center justify-center gap-2 px-3 py-2 border rounded-premium text-sm transition-colors ${
+                comboOnly
+                  ? "bg-orange-50 text-orange-700 border-orange-200"
+                  : "text-text-light border-neutral-light hover:text-text-primary hover:border-text-primary"
+              }`}
+            >
+              <span>Combos only</span>
+            </button>
                 <CategoryFilter categories={categories} />
                 <SortControl />
               </div>
@@ -60,6 +85,16 @@ export function FilterBar({ categories }: FilterBarProps) {
       <div className="hidden lg:block">
         <div className="sticky top-24 space-y-8">
           <SearchBar />
+          <button
+            onClick={() => setComboOnly(!comboOnly)}
+            className={`w-full flex items-center justify-center gap-2 px-3 py-2 border rounded-premium text-sm transition-colors ${
+              comboOnly
+                ? "bg-orange-50 text-orange-700 border-orange-200"
+                : "text-text-light border-neutral-light hover:text-text-primary hover:border-text-primary"
+            }`}
+          >
+            <span>Combos only</span>
+          </button>
           <CategoryFilter categories={categories} />
           <SortControl />
         </div>

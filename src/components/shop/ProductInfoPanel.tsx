@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useCart } from "@/context/CartContext";
 import { useAddToCart } from "@/hooks/useAddToCart";
 import { CartItemProduct } from "@/types/cart";
@@ -40,6 +41,9 @@ function convertToCartProduct(product: IProductPopulated): CartItemProduct {
       slug: product.category.slug,
     } : undefined,
     stockQuantity: product.stockQuantity,
+    isCombo: product.isCombo,
+    components: product.components,
+    comboEndsAt: product.comboEndsAt,
   };
 }
 
@@ -78,11 +82,39 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
   const maxQty = getMaxQuantity(stockQuantity);
   const availabilityMsg = getStockAvailabilityMessage(stockQuantity);
 
+  // Combo badge / offer-end state
+  const comboEndsAt = product.comboEndsAt ? new Date(product.comboEndsAt) : null;
+  const comboEndsInFuture = Boolean(comboEndsAt && comboEndsAt.getTime() > Date.now());
+  const comboOfferEnds = comboEndsInFuture && comboEndsAt
+    ? comboEndsAt.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    : null;
+
+  // Combo products have no stock of their own; availability is computed from
+  // the limiting component (floor(component stock / component quantity)).
+  let displayIsOutOfStock = isOutOfStock;
+  let displayPurchasable = purchasable;
+  let displayMaxQty = maxQty;
+  let displayAvailabilityMsg = availabilityMsg;
+  if (product.isCombo) {
+    const effectiveStock = product.availableQuantity ?? 0;
+    const comboAvailable = canAddToCart(effectiveStock);
+    displayIsOutOfStock = !comboAvailable;
+    displayPurchasable = comboAvailable;
+    displayMaxQty = comboAvailable ? effectiveStock : 0;
+    displayAvailabilityMsg = getStockAvailabilityMessage(effectiveStock);
+  }
+
   // Determine badges
   const badges: { text: string; className: string }[] = [];
   if (isNewArrival) badges.push({ text: "New Arrival", className: "bg-primary text-white" });
   if (isBestSeller) badges.push({ text: "Best Seller", className: "bg-text-primary text-white" });
   if (isFeatured) badges.push({ text: "Featured", className: "bg-text-secondary text-white" });
+  if (product.isCombo) {
+    badges.push({
+      text: comboEndsInFuture ? "Christmas Combo" : "Combo",
+      className: "bg-orange-100 text-orange-800 border border-orange-200 text-xs font-medium",
+    });
+  }
 
   const whatsAppMessage = encodeURIComponent(
     `Hi Affordable Wigs Gh, I'm interested in "${name}". Is it available?`
@@ -90,7 +122,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
   const whatsAppLink = `${CONTACT.whatsappLink}?text=${whatsAppMessage}`;
 
   const handleAddToCart = () => {
-    if (!purchasable || isAuthLoading) return;
+    if (!displayPurchasable || isAuthLoading) return;
 
     setIsAdding(true);
     const cartProduct = convertToCartProduct(product);
@@ -140,12 +172,18 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
           {badges.map((badge, index) => (
             <span
               key={index}
-              className={`px-3 py-1 rounded-full text-xs font-medium ${badge.className}`}
+              className={`px-3 py-1 rounded-full text-xs font-medium border ${badge.className}`}
             >
               {badge.text}
             </span>
           ))}
         </div>
+      )}
+
+      {product.isCombo && comboOfferEnds && (
+        <p className="text-xs text-orange-700 font-medium">
+          Offer ends {comboOfferEnds}
+        </p>
       )}
 
       {/* Short Description */}
@@ -163,16 +201,26 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
             {BRAND.currencySymbol}{compareAtPrice.toLocaleString()}
           </span>
         )}
+        {product.isCombo && product.regularTotal && product.regularTotal > price && (
+          <span className="text-xl text-neutral-taupe line-through">
+            {BRAND.currencySymbol}{product.regularTotal.toLocaleString()}
+          </span>
+        )}
         {compareAtPrice && compareAtPrice > price && (
           <span className="px-2 py-1 bg-primary text-white text-xs font-medium rounded">
             Save {BRAND.currencySymbol}{(compareAtPrice - price).toLocaleString()}
+          </span>
+        )}
+        {product.isCombo && product.savings && product.savings > 0 && (
+          <span className="px-2 py-1 bg-green-100 text-green-800 text-xs font-medium rounded">
+            Save {BRAND.currencySymbol}{product.savings.toLocaleString()}
           </span>
         )}
       </div>
 
       {/* ── Stock Status ── */}
       <div className="flex items-center gap-2">
-        {isOutOfStock ? (
+        {displayIsOutOfStock ? (
           <>
             <span className="w-5 h-5 rounded-full bg-red-500 inline-block" />
             <span className="text-sm text-red-600 font-medium">Out of Stock</span>
@@ -181,21 +229,71 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
           <>
             <FiAlertTriangle className="w-5 h-5 text-amber-500" />
             <span className="text-sm text-amber-600 font-medium">
-              Low Stock — {availabilityMsg}
+              Low Stock — {displayAvailabilityMsg}
             </span>
           </>
         ) : (
           <>
             <FiCheck className="w-5 h-5 text-green-600" />
             <span className="text-sm text-green-700 font-medium">
-              In Stock — {availabilityMsg}
+              In Stock — {displayAvailabilityMsg}
             </span>
           </>
         )}
       </div>
 
+      {/* ── Combo Components ── */}
+      {product.isCombo && product.components && product.components.length > 0 && (
+        <div className="mt-6 p-4 border border-neutral-light rounded-premium bg-background-sand/30">
+          <h3 className="font-heading text-sm mb-3">This combo includes</h3>
+          <div className="space-y-3">
+            {product.components.map((comp) => (
+              <div
+                key={comp.productId}
+                className="flex items-center gap-3"
+              >
+                <div className="w-12 h-12 flex-shrink-0 rounded-md overflow-hidden bg-neutral-light">
+                  {comp.mainImage ? (
+                    <Image
+                      src={comp.mainImage}
+                      alt={comp.name}
+                      fill
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <span className="text-xs text-text-light">no image</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1">
+                  <Link
+                    href={`/shop/${comp.slug}`}
+                    className="text-sm font-medium text-text-primary hover:underline"
+                  >
+                    {comp.name}
+                  </Link>
+                  <p className="text-xs text-text-light">
+                    Qty {comp.quantity} × {BRAND.currencySymbol}{comp.price.toLocaleString()}
+                  </p>
+                </div>
+                <span className="text-sm font-medium text-text-primary">
+                  {BRAND.currencySymbol}{(comp.price * comp.quantity).toLocaleString()}
+                </span>
+              </div>
+            ))}
+            <div className="mt-2 pt-2 border-t border-neutral-light flex justify-between text-sm">
+              <span className="text-text-light">Combo subtotal</span>
+              <span className="text-text-primary font-medium">
+                {BRAND.currencySymbol}{product.regularTotal?.toLocaleString() ?? 0}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Styling Selector ── */}
-      {purchasable && (
+      {displayPurchasable && (
         <>
           <StylingSelector
             value={stylingType}
@@ -210,7 +308,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
       )}
 
       {/* ── Quantity Selector ── */}
-      {purchasable && (
+      {displayPurchasable && (
         <div className="flex items-center gap-4">
           <span className="text-sm text-text-light">Quantity</span>
           <div className="flex items-center border border-neutral-light rounded-premium">
@@ -228,7 +326,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
             </span>
             <button
               onClick={() => setQuantity(Math.min(maxQty, effectiveQuantity + 1))}
-              disabled={effectiveQuantity >= stockQuantity}
+              disabled={effectiveQuantity >= displayMaxQty}
               className="w-10 h-10 flex items-center justify-center text-text-light hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -240,7 +338,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
       )}
 
       {/* ── Add to Cart Button ── */}
-      {purchasable ? (
+      {displayPurchasable ? (
         <Button
           variant="primary"
           size="lg"

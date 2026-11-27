@@ -25,6 +25,12 @@ export function CartDrawer() {
 
   const hasImageError = (productId: string) => imageErrors.has(productId);
 
+  const comboEndsInFuture = (comboEndsAt?: Date | string): boolean => {
+    if (!comboEndsAt) return false;
+    const endsAt = new Date(comboEndsAt);
+    return !isNaN(endsAt.getTime()) && endsAt.getTime() > Date.now();
+  };
+
   const showStockWarning = (message: string) => {
     setStockWarning(message);
     setTimeout(() => setStockWarning(null), 3000);
@@ -129,10 +135,17 @@ export function CartDrawer() {
                       </div>
 
                       {/* Product Details */}
-                      <div className="flex-1 flex flex-col">
+                    <div className="flex-1 flex flex-col">
+                      <div className="flex items-center gap-2">
                         <h3 className="font-heading text-sm font-medium text-text-primary line-clamp-2">
                           {item.product.name}
                         </h3>
+                        {item.product.isCombo && (
+                          <span className="text-xs font-medium px-2 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-200">
+                            {comboEndsInFuture(item.product.comboEndsAt) ? "Christmas Combo" : "Combo"}
+                          </span>
+                        )}
+                      </div>
                         <p className="text-sm text-neutral-taupe mt-1">
                           {BRAND.currencySymbol}{item.product.price.toLocaleString()}
                         </p>
@@ -170,6 +183,30 @@ export function CartDrawer() {
                           <p className="text-xs text-red-600 font-medium mt-1">
                             Out of stock — remove to proceed
                           </p>
+                        )}
+
+                        {/* Combo components */}
+                        {item.product.isCombo && item.product.components && item.product.components.length > 0 && (
+                          <div className="mt-3 p-2 bg-orange-50 rounded border border-orange-100">
+                            <p className="text-xs font-medium text-orange-800 mb-1">This combo includes</p>
+                            <div className="space-y-1">
+                              {item.product.components.map((comp) => (
+                                <div
+                                  key={comp.productId}
+                                  className="flex items-center gap-2 text-xs"
+                                >
+                                  <span className="text-orange-700">{comp.quantity}×</span>
+                                  <span className="text-text-light">{comp.name}</span>
+                                  <span className="ml-auto text-text-primary">
+                                    {BRAND.currencySymbol}{((comp as unknown as { price: number }).price * comp.quantity).toLocaleString()}
+                                  </span>
+                                </div>
+                              ))}
+                              <div className="mt-1 flex justify-end text-xs font-medium text-orange-800">
+                                Combo subtotal: {BRAND.currencySymbol}{(item.product.components as unknown as { price: number; quantity: number }[]).reduce((s, c) => s + c.price * c.quantity, 0).toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
                         )}
 
                         {/* Quantity Controls */}

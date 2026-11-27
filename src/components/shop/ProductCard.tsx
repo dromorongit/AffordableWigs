@@ -31,6 +31,20 @@ interface Product {
   isBestSeller?: boolean;
   isNewArrival?: boolean;
   stockQuantity?: number;
+  isCombo?: boolean;
+  comboEndsAt?: Date | string;
+  regularTotal?: number;
+  savings?: number;
+  availableQuantity?: number;
+  components?: Array<{
+    productId: string;
+    name: string;
+    slug: string;
+    mainImage: string;
+    price: number;
+    quantity: number;
+    stockQuantity: number;
+  }>;
 }
 
 interface ProductCardProps {
@@ -59,6 +73,26 @@ export function ProductCard({ product, reviewStats }: ProductCardProps) {
   const purchasable = canAddToCart(stockQuantity);
   const availabilityMsg = getStockAvailabilityMessage(stockQuantity);
 
+  // Combo badge / offer-end state
+  const comboEndsAt = product.comboEndsAt ? new Date(product.comboEndsAt) : null;
+  const comboEndsInFuture = Boolean(comboEndsAt && comboEndsAt.getTime() > Date.now());
+  const comboOfferEnds = comboEndsInFuture && comboEndsAt
+    ? comboEndsAt.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    : null;
+
+  // Combo products have no stock of their own; availability is computed from
+  // the limiting component (floor(component stock / component quantity)).
+  let displayIsOutOfStock = isOutOfStock;
+  let displayPurchasable = purchasable;
+  let displayAvailabilityMsg = availabilityMsg;
+  if (product.isCombo) {
+    const effectiveStock = product.availableQuantity ?? 0;
+    const comboAvailable = canAddToCart(effectiveStock);
+    displayIsOutOfStock = !comboAvailable;
+    displayPurchasable = comboAvailable;
+    displayAvailabilityMsg = getStockAvailabilityMessage(effectiveStock);
+  }
+
   // Determine the badge to display
   const getBadge = () => {
     if (isNewArrival) return { text: "New", className: "bg-primary" };
@@ -72,11 +106,11 @@ export function ProductCard({ product, reviewStats }: ProductCardProps) {
   return (
     <Link
       href={`/shop/${slug}`}
-      className={`group block h-full ${!purchasable ? "pointer-events-none" : ""}`}
+      className={`group block h-full ${!displayPurchasable ? "pointer-events-none" : ""}`}
     >
       <div
         className={`bg-background rounded-premium overflow-hidden shadow-card hover:shadow-card-hover transition-all duration-300 h-full flex flex-col ${
-          isOutOfStock ? "opacity-60 grayscale-[0.15]" : ""
+          displayIsOutOfStock ? "opacity-60 grayscale-[0.15]" : ""
         }`}
       >
         {/* Product Image */}
@@ -119,9 +153,25 @@ export function ProductCard({ product, reviewStats }: ProductCardProps) {
             )}
 
             {/* Out of Stock badge */}
-            {isOutOfStock && (
+            {displayIsOutOfStock && (
               <div className="px-3 py-1 rounded-full bg-gray-800">
                 <span className="text-xs font-medium text-white">Out of Stock</span>
+              </div>
+            )}
+
+            {/* Combo badge */}
+            {product.isCombo && (
+              <div className="flex flex-col gap-1.5">
+                <div className="px-3 py-1 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+                  <span className="text-xs font-medium">
+                    {comboEndsInFuture ? "Christmas Combo" : "Combo"}
+                  </span>
+                </div>
+                {comboOfferEnds && (
+                  <div className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                    <span className="text-xs font-medium">Offer ends {comboOfferEnds}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -137,7 +187,7 @@ export function ProductCard({ product, reviewStats }: ProductCardProps) {
           </h3>
 
           {/* Availability message */}
-          {availabilityMsg && !isOutOfStock && (
+          {displayAvailabilityMsg && !displayIsOutOfStock && (
             <p
               className={`text-xs mt-1.5 font-medium ${
                 isLowStock ? "text-amber-600" : "text-green-600"
@@ -151,6 +201,16 @@ export function ProductCard({ product, reviewStats }: ProductCardProps) {
             <span className="text-lg font-medium text-text-primary">
               {BRAND.currencySymbol}{price.toLocaleString()}
             </span>
+            {product.isCombo && product.regularTotal && product.regularTotal > price && (
+              <>
+                <span className="text-sm text-neutral-taupe line-through">
+                  {BRAND.currencySymbol}{product.regularTotal.toLocaleString()}
+                </span>
+                <span className="text-xs text-green-700 font-medium">
+                  Save {BRAND.currencySymbol}{(product.regularTotal - price).toLocaleString()}
+                </span>
+              </>
+            )}
             {compareAtPrice && compareAtPrice > price && (
               <span className="text-sm text-neutral-taupe line-through">
                 {BRAND.currencySymbol}{compareAtPrice.toLocaleString()}

@@ -16,6 +16,9 @@ export interface IProduct extends Document {
   isNewArrival: boolean;
   isActive: boolean;
   tags: string[];
+  isCombo: boolean;
+  comboItems: { productId: Types.ObjectId; quantity: number }[];
+  comboEndsAt?: Date;
   // Future-ready optional fields
   length?: string;
   texture?: string;
@@ -100,6 +103,28 @@ const ProductSchema = new Schema<IProduct>(
       type: [String],
       default: [],
     },
+    isCombo: {
+      type: Boolean,
+      default: false,
+    },
+    comboItems: [
+      {
+        productId: {
+          type: Schema.Types.ObjectId,
+          ref: "Product",
+          required: true,
+        },
+        quantity: {
+          type: Number,
+          required: true,
+          min: [1, "Combo item quantity must be at least 1"],
+          max: [5, "Combo item quantity cannot exceed 5"],
+        },
+      },
+    ],
+    comboEndsAt: {
+      type: Date,
+    },
     // Future-ready optional fields
     length: {
       type: String,
@@ -137,6 +162,7 @@ ProductSchema.index({ isActive: 1 });
 ProductSchema.index({ isFeatured: 1 });
 ProductSchema.index({ isBestSeller: 1 });
 ProductSchema.index({ isNewArrival: 1 });
+ProductSchema.index({ isCombo: 1 });
 ProductSchema.index({ price: 1 });
 ProductSchema.index({ createdAt: -1 });
 ProductSchema.index({ name: "text", tags: "text" });

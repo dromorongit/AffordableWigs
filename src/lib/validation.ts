@@ -88,6 +88,27 @@ export const productSchema = z.object({
   capSize: z.string().optional(),
   laceType: z.string().optional(),
   density: z.string().optional(),
+  isCombo: z.boolean().optional(),
+  comboItems: z.array(
+    z.object({
+      productId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid component product ID"),
+      quantity: z.number().int("Component quantity must be a whole number").min(1, "Component quantity must be at least 1").max(5, "Component quantity cannot exceed 5"),
+    })
+  ).optional(),
+  comboEndsAt: z.string().nullable().optional(),
+});
+
+export const productComboSchema = productSchema.refine((data) => {
+  if (!data.isCombo) return true;
+  const items = data.comboItems || [];
+  if (items.length < 2 || items.length > 4) return false;
+  const ids = items.map((i) => i.productId);
+  if (new Set(ids).size !== ids.length) return false;
+  if (!Number.isFinite(Number(data.price)) || Number(data.price) <= 0) return false;
+  return true;
+}, {
+  message: "Combos require 2 to 4 distinct components and a price greater than 0",
+  path: ["comboItems"],
 });
 
 // Category validation schema

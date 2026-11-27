@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
     const paymentStatus = searchParams.get("paymentStatus") || "";
     const orderStatus = searchParams.get("orderStatus") || "";
     const paymentFlagged = searchParams.get("paymentFlagged");
+    const stockIssue = searchParams.get("stockIssue");
     const search = searchParams.get("search") || "";
 
     const query: any = {};
@@ -40,6 +41,11 @@ export async function GET(request: NextRequest) {
     // Filter by flagged payments
     if (paymentFlagged !== null && paymentFlagged !== "") {
       query.paymentFlagged = paymentFlagged === "true";
+    }
+
+    // Filter by stock issues
+    if (stockIssue !== null && stockIssue !== "") {
+      query.stockIssue = stockIssue === "true";
     }
 
     // Search by order number or customer name/email

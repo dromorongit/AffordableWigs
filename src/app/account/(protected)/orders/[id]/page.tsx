@@ -20,6 +20,8 @@ interface OrderDetailItem {
   stylingPrice: number;
   stylingInstructions?: string;
   estimatedDuration?: string;
+  isCombo: boolean;
+  components: { productId: string; name: string; slug: string; price: number; quantity: number }[];
 }
 
 interface OrderDetail {
@@ -395,6 +397,29 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
                             <p className="text-xs text-gray-500 italic mt-0.5">Instructions: {item.stylingInstructions}</p>
                           )}
                         </>
+                      )}
+
+                      {/* Combo components */}
+                      {item.isCombo && item.components && item.components.length > 0 && (
+                        <div className="mt-2 p-2 bg-orange-50 rounded border border-orange-100">
+                          <p className="text-xs font-medium text-orange-800 mb-1">This combo includes</p>
+                          <div className="space-y-1">
+                            {item.components.map((comp: { productId: string; name: string; slug: string; price: number; quantity: number }) => (
+                              <div key={comp.productId} className="flex items-center gap-2 text-xs">
+                                <span className="text-orange-700">{comp.quantity}×</span>
+                                <Link
+                                  href={`/shop/${comp.slug}`}
+                                  className="text-text-primary hover:underline"
+                                >
+                                  {comp.name}
+                                </Link>
+                                <span className="ml-auto text-text-primary">
+                                  {BRAND.currencySymbol}{(comp.price * comp.quantity).toLocaleString()}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       )}
                       <p className="text-sm font-medium text-text-primary mt-1">
                         {BRAND.currencySymbol}{((item.price + item.stylingPrice) * item.quantity).toLocaleString()}

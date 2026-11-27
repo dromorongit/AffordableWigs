@@ -250,6 +250,33 @@ function CheckoutSuccessContent() {
                       {orderDetails?.total.toLocaleString()}
                     </span>
                   </div>
+
+                  {/* Order Items */}
+                  {orderDetails?.items && orderDetails.items.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-brand-light-gray">
+                      <h3 className="text-brand-gray text-xs font-medium mb-2 uppercase tracking-wider">Items</h3>
+                      <div className="space-y-2">
+                        {orderDetails.items.map((item: any) => (
+                          <div key={item.productId} className="flex justify-between items-start text-sm">
+                            <div>
+                              <p className="text-brand-black font-medium line-clamp-1">{item.name}</p>
+                              {item.isCombo && item.components && item.components.length > 0 && (
+                                <div className="text-[10px] text-brand-gray mt-0.5">
+                                  Includes: {item.components.map((c: any) => `${c.quantity}× ${c.name}`).join(", ")}
+                                </div>
+                              )}
+                              <p className="text-brand-gray text-xs">
+                                Qty {item.quantity}
+                              </p>
+                            </div>
+                            <span className="text-brand-black font-medium">
+                              {BRAND.currencySymbol}{(Number(item.price || 0) * Number(item.quantity)).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

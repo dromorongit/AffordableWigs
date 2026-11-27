@@ -16,6 +16,8 @@ interface OrderItem {
   stylingPrice: number;
   stylingInstructions?: string;
   estimatedDuration?: string;
+  isCombo: boolean;
+  components: { productId: string; name: string; slug: string; price: number; quantity: number }[];
 }
 
 interface CustomerInfo {
@@ -41,6 +43,14 @@ interface Order {
   paymentReference?: string;
   paymentStatus: string;
   paymentFlagged?: boolean;
+  stockIssue?: boolean;
+  stockIssueDetails?: Array<{
+    productId: string;
+    name: string;
+    required: number;
+    available: number;
+    shortfall: number;
+  }>;
   orderStatus: string;
   createdAt: string;
 }
@@ -53,6 +63,7 @@ export default function AdminOrdersPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [flaggedFilter, setFlaggedFilter] = useState<"all" | "flagged">("all");
+  const [stockIssueFilter, setStockIssueFilter] = useState<"all" | "issues">("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -65,6 +76,7 @@ export default function AdminOrdersPage() {
       if (search) params.append("search", search);
       if (statusFilter) params.append("orderStatus", statusFilter);
       if (flaggedFilter === "flagged") params.append("paymentFlagged", "true");
+      if (stockIssueFilter === "issues") params.append("stockIssue", "true");
       params.append("page", currentPage.toString());
       params.append("limit", "10");
 
@@ -80,7 +92,7 @@ export default function AdminOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, flaggedFilter, currentPage]);
+  }, [search, statusFilter, flaggedFilter, stockIssueFilter, currentPage]);
 
   useEffect(() => {
     fetchOrders();
@@ -167,6 +179,14 @@ export default function AdminOrdersPage() {
             <option value="all">All Payments</option>
             <option value="flagged">Flagged Only</option>
           </select>
+          <select
+            value={stockIssueFilter}
+            onChange={(e) => setStockIssueFilter(e.target.value as "all" | "issues")}
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500"
+          >
+            <option value="all">All Stock</option>
+            <option value="issues">Stock Issues</option>
+          </select>
         </div>
       </div>
 
@@ -201,6 +221,9 @@ export default function AdminOrdersPage() {
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     Payment Flag
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    Stock
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     Date
@@ -253,6 +276,15 @@ export default function AdminOrdersPage() {
                         {order.paymentFlagged ? (
                           <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-red-200 bg-red-100 text-red-700">
                             Payment flagged: amount mismatch, check Paystack
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">
+                        {order.stockIssue ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-red-200 bg-red-100 text-red-700" title="Some items were not fully deducted">
+                            Stock issue: check inventory
                           </span>
                         ) : (
                           <span className="text-xs text-gray-400">—</span>
@@ -415,6 +447,11 @@ export default function AdminOrdersPage() {
                                 />
                               )}
                               <span className="text-sm text-gray-900">{item.name}</span>
+                              {item.isCombo && item.components && item.components.length > 0 && (
+                                <div className="text-[10px] text-gray-500 mt-1">
+                                  Includes: {item.components.map((c: any) => `${c.quantity}× ${c.name}`).join(", ")}
+                                </div>
+                              )}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-sm text-gray-600">GH₵{item.price.toFixed(2)}</td>
@@ -505,6 +542,22 @@ export default function AdminOrdersPage() {
                     <p className="text-sm text-red-700 font-medium border border-red-200 bg-red-100 rounded p-2">
                       Payment flagged: amount mismatch, check Paystack
                     </p>
+                  )}
+                  {selectedOrder.stockIssue && (
+                    <div>
+                      <p className="text-sm text-red-700 font-medium border border-red-200 bg-red-100 rounded p-2">
+                        Stock issue: some items were not fully deducted, check inventory
+                      </p>
+                      {selectedOrder.stockIssueDetails && selectedOrder.stockIssueDetails.length > 0 && (
+                        <ul className="text-xs text-red-600 mt-2 space-y-1 list-disc list-inside">
+                          {selectedOrder.stockIssueDetails.map((d, i) => (
+                            <li key={i}>
+                              {d.name} ({d.productId}): required {d.required}, available {d.available}, short {d.shortfall}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

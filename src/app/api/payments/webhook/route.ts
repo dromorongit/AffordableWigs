@@ -2,40 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import PaystackLib from "paystack";
 import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
-import Product from "@/models/Product";
+import { deductStockForOrder } from "@/lib/stock";
 
 const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
-
-async function deductStockForOrder(order: any): Promise<string[]> {
-  const stockErrors: string[] = [];
-
-  for (const item of order.items) {
-    const product = await Product.findById(item.productId);
-    if (!product) {
-      console.error("Product not found:", item.productId);
-      stockErrors.push(`${item.name} (product not found)`);
-      continue;
-    }
-
-    if (product.stockQuantity < item.quantity) {
-      console.error(
-        "Insufficient stock for",
-        item.name,
-        "available:",
-        product.stockQuantity,
-        "required:",
-        item.quantity
-      );
-      stockErrors.push(`${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`);
-      continue;
-    }
-
-    product.stockQuantity -= item.quantity;
-    await product.save();
-  }
-
-  return stockErrors;
-}
 
 export async function POST(request: NextRequest) {
   const paystackSignature = request.headers.get("x-paystack-signature");
@@ -142,33 +111,25 @@ export async function POST(request: NextRequest) {
 
     // Stock deduction depends ONLY on the result of the atomic pending->paid
     // update above (`updated`), never on a stale stockDeducted snapshot read
-    // earlier.
+    // earlier. Successful conditional deductions stand even when other
+    // components are short; nothing is rolled back automatically.
+    let stockIssue = false;
     if (updated.stockDeducted === false) {
-      const stockErrors = await deductStockForOrder(updated);
+      const { deductions, issues, stockIssue: hasIssue } = await deductStockForOrder(updated);
+      stockIssue = hasIssue;
 
-      if (stockErrors.length > 0) {
-        console.error("Stock deduction errors:", stockErrors);
-        await Order.findOneAndUpdate(
-          { _id: order._id },
-          { stockDeducted: false }
-        );
-        return NextResponse.json(
-          {
-            received: true,
-            success: false,
-            message: `Payment verified but stock deduction failed: ${stockErrors.join(", ")}`,
-          },
-          { status: 200 }
-        );
-      }
-
-      await Order.findOneAndUpdate({ _id: order._id }, { stockDeducted: true });
+      await Order.findOneAndUpdate({ _id: order._id }, {
+        stockDeducted: true,
+        stockDeductions: deductions,
+        ...(stockIssue ? { stockIssue: true, stockIssueDetails: issues } : {}),
+      });
     }
 
     return NextResponse.json({
       received: true,
       success: true,
       message: "Order finalized via webhook",
+      stockIssue,
     });
   } catch (error) {
     console.error("Error:", error);

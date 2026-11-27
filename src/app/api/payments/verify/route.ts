@@ -2,42 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import PaystackLib from "paystack";
 import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
-import Product from "@/models/Product";
 import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
 import { validateInput, paymentVerifySchema } from "@/lib/validation";
 import { getCurrentCustomer } from "@/lib/customerAuth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { deductStockForOrder } from "@/lib/stock";
 
 const paystack = PaystackLib(process.env.PAYSTACK_SECRET_KEY!);
-
-async function deductStockForOrder(order: any): Promise<string[]> {
-  const stockErrors: string[] = [];
-
-  for (const item of order.items) {
-    const product = await Product.findById(item.productId);
-    if (!product) {
-      console.error(`Product not found: ${item.productId} (${item.name})`);
-      stockErrors.push(`${item.name} (product not found)`);
-      continue;
-    }
-
-    if (product.stockQuantity < item.quantity) {
-      console.error(
-        `CRITICAL: Insufficient stock for ${item.name}: ` +
-          `available=${product.stockQuantity}, required=${item.quantity}`
-      );
-      stockErrors.push(
-        `${item.name} (available: ${product.stockQuantity}, required: ${item.quantity})`
-      );
-      continue;
-    }
-
-    product.stockQuantity -= item.quantity;
-    await product.save();
-  }
-
-  return stockErrors;
-}
 
 /**
  * Compare the amount Paystack reports (in pesewas) against the order total
@@ -215,26 +186,22 @@ export async function POST(request: NextRequest) {
 
     // Stock deduction depends ONLY on winning the atomic pending->paid update
     // above (fresh `updatedOrder` doc), never on a stale stockDeducted snapshot
-    // read before the update.
+    // read before the update. Successful conditional deductions stand even when
+    // other components are short; nothing is rolled back automatically.
+    let stockIssue = false;
+    let stockDeductions: Array<{ productId: string; quantity: number }> = [];
+    let stockIssueDetails: any[] = [];
     if (updatedOrder.stockDeducted === false) {
-      const stockErrors = await deductStockForOrder(updatedOrder);
+      const { deductions, issues, stockIssue: hasIssue } = await deductStockForOrder(updatedOrder);
+      stockIssue = hasIssue;
+      stockDeductions = deductions;
+      stockIssueDetails = issues;
 
-      if (stockErrors.length > 0) {
-        console.error(`Stock deduction errors:`, stockErrors);
-        await Order.findOneAndUpdate(
-          { _id: order._id },
-          { paymentStatus: "paid", orderStatus: "Paid", stockDeducted: false }
-        );
-        return NextResponse.json(
-          {
-            success: false,
-            message: `Payment verified but stock deduction failed for: ${stockErrors.join(", ")}. Please contact support.`,
-          },
-          { status: 500 }
-        );
-      }
-
-      await Order.findOneAndUpdate({ _id: order._id }, { stockDeducted: true });
+      await Order.findOneAndUpdate({ _id: order._id }, {
+        stockDeducted: true,
+        stockDeductions: deductions,
+        ...(stockIssue ? { stockIssue: true, stockIssueDetails: issues } : {}),
+      });
     }
 
     const finalOrder = await Order.findById(order._id);
@@ -250,7 +217,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       order: finalOrder,
-      message: "Payment verified successfully",
+      message: stockIssue
+        ? "Payment verified, but some items could not be fully deducted — check inventory."
+        : "Payment verified successfully",
+      stockIssue,
+      stockDeductions,
+      stockIssueDetails,
     });
   } catch (error) {
     console.error("Error in verification:", error);

@@ -12,6 +12,8 @@ export interface IOrderItem {
   stylingPrice: number;
   stylingInstructions?: string;
   estimatedDuration?: string;
+  isCombo: boolean;
+  components: { productId: string; name: string; slug: string; quantity: number }[];
 }
 
 export interface ICustomerInfo {
@@ -39,6 +41,10 @@ export interface IOrder extends Document {
   orderStatus: "Processing" | "Paid" | "Shipped" | "Delivered" | "Cancelled";
   userId?: string;
   stockDeducted: boolean;
+  stockDeductions: { productId: string; quantity: number }[];
+  stockIssue: boolean;
+  stockIssueDetails: { productId: string; name?: string; required?: number; available?: number; shortfall?: number }[];
+  stockRestored: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,6 +101,18 @@ const OrderItemSchema = new Schema<IOrderItem>(
       trim: true,
       maxlength: [50, "Estimated duration cannot exceed 50 characters"],
     },
+    isCombo: {
+      type: Boolean,
+      default: false,
+    },
+    components: [
+      {
+        productId: { type: String, required: true },
+        name: { type: String, required: true },
+        slug: { type: String, required: true },
+        quantity: { type: Number, required: true, min: 1 },
+      },
+    ],
   },
   { _id: false }
 );
@@ -214,6 +232,29 @@ const OrderSchema = new Schema<IOrder>(
       type: Boolean,
       default: false,
     },
+    stockDeductions: [
+      {
+        productId: { type: String, required: true },
+        quantity: { type: Number, required: true, min: 1 },
+      },
+    ],
+    stockIssue: {
+      type: Boolean,
+      default: false,
+    },
+    stockIssueDetails: [
+      {
+        productId: { type: String, required: true },
+        name: { type: String },
+        required: { type: Number },
+        available: { type: Number },
+        shortfall: { type: Number },
+      },
+    ],
+    stockRestored: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -230,6 +271,7 @@ OrderSchema.index({ orderStatus: 1 });
 OrderSchema.index({ createdAt: -1 });
 OrderSchema.index({ userId: 1 });
 OrderSchema.index({ stockDeducted: 1 });
+OrderSchema.index({ stockIssue: 1 });
 
 const Order: Model<IOrder> =
   mongoose.models?.Order || mongoose.model<IOrder>("Order", OrderSchema);

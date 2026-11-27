@@ -97,8 +97,14 @@ export async function POST(request: NextRequest) {
     let serverSubtotal = 0;
     let serverStylingTotal = 0;
 
+    // Load all products referenced in the cart in a single query; never trust
+    // client-sent price/name/active state.
+    const itemProductIds = items.map((i) => i.product._id);
+    const products = await Product.find({ _id: { $in: itemProductIds } }).lean();
+    const productById = new Map<string, any>(products.map((p) => [p._id.toString(), p]));
+
+    // Validate quantity, existence and active state for every line first.
     for (const item of items) {
-      // Quantity must be a positive integer within a sane max.
       const quantity = Number(item.quantity);
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ORDER_QUANTITY) {
         return NextResponse.json(
@@ -106,9 +112,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-
-      // Load the product from the DB; never trust client-sent price/name.
-      const product = await Product.findById(item.product._id).lean();
+      const product = productById.get(item.product._id);
       if (!product) {
         return NextResponse.json(
           { message: `Product not found: ${item.product._id}` },
@@ -121,15 +125,83 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      if (product.stockQuantity < quantity) {
+    }
+
+    // Collect all component ids needed by combo items and load them in one query.
+    const comboComponentIds = new Set<string>();
+    const comboItemsByProduct = new Map<string, { productId: string; quantity: number }[]>();
+    for (const item of items) {
+      const product = productById.get(item.product._id);
+      if (product.isCombo && product.comboItems) {
+        for (const ci of product.comboItems) {
+          comboComponentIds.add(ci.productId.toString());
+        }
+        comboItemsByProduct.set(item.product._id, product.comboItems as unknown as { productId: string; quantity: number }[]);
+      }
+    }
+    const components = await Product.find({ _id: { $in: Array.from(comboComponentIds) } }).lean();
+    const componentById = new Map<string, any>(components.map((p) => [p._id.toString(), p]));
+
+    // Validate combo components and build summed stock requirements per component.
+    // A component bought both standalone and inside a combo is summed here so we
+    // never oversell across cart lines.
+    const componentRequirement = new Map<string, number>();
+    for (const item of items) {
+      const product = productById.get(item.product._id);
+      const quantity = Number(item.quantity);
+      if (product.isCombo) {
+        const comboItems = comboItemsByProduct.get(item.product._id) || [];
+        for (const ci of comboItems) {
+          const comp = componentById.get(ci.productId.toString());
+          if (!comp) {
+            return NextResponse.json(
+              { message: `Combo component not found: ${ci.productId}` },
+              { status: 400 }
+            );
+          }
+          if (!comp.isActive) {
+            return NextResponse.json(
+              { message: `Combo component is not active: ${comp.name}` },
+              { status: 400 }
+            );
+          }
+          if (comp.isCombo) {
+            return NextResponse.json(
+              { message: `Combo component cannot be a combo: ${comp.name}` },
+              { status: 400 }
+            );
+          }
+          const required = quantity * ci.quantity;
+          componentRequirement.set(ci.productId.toString(), (componentRequirement.get(ci.productId.toString()) || 0) + required);
+        }
+      } else {
+        componentRequirement.set(item.product._id, (componentRequirement.get(item.product._id) || 0) + quantity);
+      }
+    }
+
+    // Guard against insufficient stock summed across ALL cart lines.
+    for (const [componentId, requiredQty] of Array.from(componentRequirement.entries())) {
+      const comp = componentById.get(componentId) ?? productById.get(componentId);
+      if (!comp) {
+        return NextResponse.json(
+          { message: `Product not found: ${componentId}` },
+          { status: 400 }
+        );
+      }
+      if (Number(comp.stockQuantity) < requiredQty) {
         return NextResponse.json(
           {
-            message: `Insufficient stock for "${product.name}" (requested: ${quantity}, available: ${product.stockQuantity}).`,
+            message: `Insufficient stock for "${comp.name}" (requested: ${requiredQty}, available: ${comp.stockQuantity}).`,
           },
           { status: 400 }
         );
       }
+    }
 
+    // Build order items with DB-derived prices.
+    for (const item of items) {
+      const quantity = Number(item.quantity);
+      const product = productById.get(item.product._id);
       const unitPrice = Number(product.price);
       serverSubtotal += unitPrice * quantity;
 
@@ -165,6 +237,18 @@ export async function POST(request: NextRequest) {
         stylingPrice,
         stylingInstructions: item.stylingInstructions?.trim() || "",
         estimatedDuration,
+        isCombo: !!product.isCombo,
+        components: product.isCombo
+          ? ((product.comboItems || []) as unknown as { productId: string; quantity: number }[]).map((ci) => {
+              const comp = componentById.get(ci.productId.toString());
+              return {
+                productId: ci.productId.toString(),
+                name: comp?.name || "",
+                slug: comp?.slug || "",
+                quantity: ci.quantity,
+              };
+            })
+          : [],
       });
     }
 

@@ -16,6 +16,7 @@ interface ShopPageProps {
     search?: string;
     sort?: string;
     page?: string;
+    combo?: string;
   }>;
 }
 
@@ -61,13 +62,14 @@ function FilterBarLoading() {
 
 export default async function ShopPage({ searchParams }: ShopPageProps) {
   const params = await searchParams;
-  const { category, search, sort, page } = params;
+  const { category, search, sort, page, combo } = params;
 
   // Build query parameters
   const query = {
     category,
     search,
     sort: sort || "-createdAt",
+    combo: combo === "true",
     page: page ? parseInt(page) : 1,
   };
 

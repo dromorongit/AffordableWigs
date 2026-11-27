@@ -354,9 +354,16 @@ export default function CheckoutPage() {
                         </div>
 
                         <div className="flex-1">
-                          <p className="text-sm text-text-primary line-clamp-1">
-                            {item.product.name}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm text-text-primary line-clamp-1">
+                              {item.product.name}
+                            </p>
+                            {item.product.isCombo && (
+                              <span className="text-xs font-medium px-2 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-200">
+                                Combo
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-neutral-taupe">
                             Qty: {item.quantity}
                           </p>
@@ -371,6 +378,27 @@ export default function CheckoutPage() {
                                 </p>
                               )}
                             </>
+                          )}
+
+                          {/* Combo components */}
+                          {item.product.isCombo && item.product.components && item.product.components.length > 0 && (
+                            <div className="mt-2 p-2 bg-orange-50 rounded border border-orange-100">
+                              <p className="text-xs font-medium text-orange-800 mb-1">This combo includes</p>
+                              <div className="space-y-1">
+                                {item.product.components.map((comp) => (
+                                  <div
+                                    key={comp.productId}
+                                    className="flex items-center gap-2 text-xs"
+                                  >
+                                    <span className="text-orange-700">{comp.quantity}×</span>
+                                    <span className="text-text-light">{comp.name}</span>
+                                    <span className="ml-auto text-text-primary">
+                                      {BRAND.currencySymbol}{(comp.price * comp.quantity).toLocaleString()}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
                           )}
                           <p className="text-sm font-medium text-text-primary mt-1">
                             {BRAND.currencySymbol}

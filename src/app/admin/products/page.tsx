@@ -24,6 +24,11 @@ interface Product {
   isBestSeller: boolean;
   isNewArrival: boolean;
   isActive: boolean;
+  isCombo: boolean;
+  comboItems: { productId: string; quantity: number }[];
+  comboEndsAt?: string;
+  usedInCombosCount?: number;
+  componentIssues?: string[];
 }
 
 interface Category {
@@ -38,6 +43,7 @@ export default function AdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [comboFilter, setComboFilter] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -45,6 +51,9 @@ export default function AdminProductsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [componentSearch, setComponentSearch] = useState("");
+  const [componentResults, setComponentResults] = useState<{ _id: string; name: string; price: number; mainImage: string; isCombo: boolean; isActive: boolean }[]>([]);
+  const [loadingComponents, setLoadingComponents] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     category: "",
@@ -59,6 +68,11 @@ export default function AdminProductsPage() {
     isBestSeller: false,
     isNewArrival: false,
     isActive: true,
+    isCombo: false,
+    comboItems: [] as { productId: string; name: string; price: number; quantity: number }[],
+    comboEndsAt: "",
+    comboRegularTotal: 0,
+    comboSavings: 0,
   });
 
   const fetchProducts = useCallback(async () => {
@@ -67,6 +81,7 @@ export default function AdminProductsPage() {
       const params = new URLSearchParams();
       if (search) params.append("search", search);
       if (selectedCategory) params.append("category", selectedCategory);
+      if (comboFilter) params.append("isCombo", comboFilter);
       params.append("page", currentPage.toString());
       params.append("limit", "10");
 
@@ -82,7 +97,7 @@ export default function AdminProductsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, selectedCategory, currentPage]);
+  }, [search, selectedCategory, comboFilter, currentPage]);
 
   const fetchCategories = async () => {
     try {
@@ -99,6 +114,45 @@ export default function AdminProductsPage() {
     fetchCategories();
   }, [fetchProducts]);
 
+  // Recompute combo totals whenever combo items or combo price change
+  useEffect(() => {
+    if (!formData.isCombo) {
+      setFormData((prev) => ({ ...prev, comboRegularTotal: 0, comboSavings: 0 }));
+      return;
+    }
+    const items = formData.comboItems || [];
+    const regularTotal = items.reduce((sum, i) => sum + (i.price || 0) * i.quantity, 0);
+    const comboPrice = parseFloat(formData.price) || 0;
+    setFormData((prev) => ({
+      ...prev,
+      comboRegularTotal: regularTotal,
+      comboSavings: Math.max(0, regularTotal - comboPrice),
+    }));
+  }, [formData.isCombo, formData.comboItems, formData.price]);
+
+  // Search for components to add to a combo (non-combo, active products only)
+  useEffect(() => {
+    if (!formData.isCombo || !componentSearch.trim()) {
+      setComponentResults([]);
+      return;
+    }
+    setLoadingComponents(true);
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch(`/api/admin/products?search=${encodeURIComponent(componentSearch.trim())}&limit=20`, { signal: controller.signal });
+        const data = await res.json();
+        const products = (data.products || []).filter((p: any) => !p.isCombo && p.isActive);
+        setComponentResults(products.map((p: any) => ({ _id: p._id, name: p.name, price: p.price, mainImage: p.mainImage, isCombo: p.isCombo, isActive: p.isActive })));
+      } catch {
+        setComponentResults([]);
+      } finally {
+        setLoadingComponents(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [componentSearch, formData.isCombo]);
+
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
     
@@ -111,11 +165,20 @@ export default function AdminProductsPage() {
     if (!formData.price || parseFloat(formData.price) <= 0) {
       errors.price = "Please enter a valid price";
     }
-    if (!formData.stockQuantity || parseInt(formData.stockQuantity) < 0) {
-      errors.stockQuantity = "Please enter a valid stock quantity";
-    }
     if (!formData.mainImage) {
       errors.mainImage = "Main image is required";
+    }
+
+    if (formData.isCombo) {
+      if (!formData.comboItems || formData.comboItems.length < 2) {
+        errors.comboItems = "A combo needs at least 2 components";
+      } else if (formData.comboItems.length > 4) {
+        errors.comboItems = "A combo can have at most 4 components";
+      }
+    } else {
+      if (!formData.stockQuantity || parseInt(formData.stockQuantity) < 0) {
+        errors.stockQuantity = "Please enter a valid stock quantity";
+      }
     }
     
     setFormErrors(errors);
@@ -136,9 +199,17 @@ export default function AdminProductsPage() {
       ...formData,
       price: parseFloat(formData.price),
       compareAtPrice: formData.compareAtPrice ? parseFloat(formData.compareAtPrice) : undefined,
-      stockQuantity: parseInt(formData.stockQuantity),
+      stockQuantity: formData.isCombo ? 0 : parseInt(formData.stockQuantity || "0"),
       images: formData.images || [],
+      isCombo: formData.isCombo,
+      comboItems: formData.isCombo
+        ? formData.comboItems.map((i) => ({ productId: i.productId, quantity: i.quantity }))
+        : undefined,
+      comboEndsAt: formData.isCombo ? formData.comboEndsAt : undefined,
     };
+    // Remove UI-only computed fields
+    delete (payload as Record<string, unknown>).comboRegularTotal;
+    delete (payload as Record<string, unknown>).comboSavings;
 
     try {
       const url = editingProduct
@@ -193,6 +264,42 @@ export default function AdminProductsPage() {
     }
   };
 
+  const addComponent = (product: { _id: string; name: string; price: number; mainImage: string }) => {
+    if (!formData.isCombo) return;
+    const exists = (formData.comboItems || []).some((i) => i.productId === product._id);
+    if (exists) {
+      showToast("error", "Component already added");
+      return;
+    }
+    if ((formData.comboItems || []).length >= 4) {
+      showToast("error", "A combo can have at most 4 components");
+      return;
+    }
+    setFormData({
+      ...formData,
+      comboItems: [
+        ...(formData.comboItems || []),
+        { productId: product._id, name: product.name, price: product.price, quantity: 1 },
+      ],
+    });
+    setComponentSearch("");
+    setComponentResults([]);
+  };
+
+  const removeComponent = (index: number) => {
+    setFormData({
+      ...formData,
+      comboItems: (formData.comboItems || []).filter((_, i) => i !== index),
+    });
+  };
+
+  const updateComponentQuantity = (index: number, qty: number) => {
+    if (qty < 1 || qty > 5) return;
+    const items = [...(formData.comboItems || [])];
+    items[index].quantity = qty;
+    setFormData({ ...formData, comboItems: items });
+  };
+
   const openEditModal = (product: Product) => {
     setEditingProduct(product);
     setFormData({
@@ -209,6 +316,16 @@ export default function AdminProductsPage() {
       isBestSeller: product.isBestSeller,
       isNewArrival: product.isNewArrival,
       isActive: product.isActive,
+      isCombo: product.isCombo,
+      comboItems: (product.comboItems || []).map((i: any) => ({
+        productId: i.productId.toString(),
+        name: i.name || "",
+        price: i.price || 0,
+        quantity: i.quantity,
+      })),
+      comboEndsAt: product.comboEndsAt ? String(product.comboEndsAt) : "",
+      comboRegularTotal: 0,
+      comboSavings: 0,
     });
     setShowModal(true);
   };
@@ -228,6 +345,11 @@ export default function AdminProductsPage() {
       isBestSeller: false,
       isNewArrival: false,
       isActive: true,
+      isCombo: false,
+      comboItems: [],
+      comboEndsAt: "",
+      comboRegularTotal: 0,
+      comboSavings: 0,
     });
     setFormErrors({});
   };
@@ -278,6 +400,15 @@ export default function AdminProductsPage() {
               </option>
             ))}
           </select>
+          <select
+            value={comboFilter}
+            onChange={(e) => setComboFilter(e.target.value)}
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500"
+          >
+            <option value="">All</option>
+            <option value="true">Combos</option>
+            <option value="false">Standard Products</option>
+          </select>
         </div>
       </div>
 
@@ -297,6 +428,7 @@ export default function AdminProductsPage() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Price</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Stock</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Combo</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
                 </tr>
               </thead>
@@ -383,6 +515,26 @@ export default function AdminProductsPage() {
                             <span className="px-2 py-1 text-xs bg-green-100 text-green-800 rounded">New</span>
                           )}
                         </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        {product.isCombo ? (
+                          <div className="flex flex-col gap-1">
+                            <span className="px-2 py-1 text-xs bg-orange-100 text-orange-800 rounded border border-orange-200">
+                              Combo
+                            </span>
+                            {(product.componentIssues || []).length > 0 && (
+                              <p className="text-xs text-red-600">
+                                {(product.componentIssues || []).join("; ")}
+                              </p>
+                            )}
+                          </div>
+                        ) : product.usedInCombosCount && product.usedInCombosCount > 0 ? (
+                          <span className="text-xs text-gray-500">
+                            Used in {product.usedInCombosCount} combo(s)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 text-xs bg-gray-100 text-gray-500">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2">
@@ -580,32 +732,34 @@ export default function AdminProductsPage() {
               </div>
 
               {/* Stock */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Stock Quantity *
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={formData.stockQuantity}
-                  onChange={(e) => {
-                    setFormData({ ...formData, stockQuantity: e.target.value });
-                    if (formErrors.stockQuantity) {
-                      const { stockQuantity: _, ...rest } = formErrors;
-                      setFormErrors(rest);
-                    }
-                  }}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500 ${
-                    formErrors.stockQuantity ? "border-red-300" : "border-gray-300"
-                  }`}
-                />
-                {formErrors.stockQuantity && (
-                  <p className="mt-1 text-sm text-red-600 flex items-center gap-1">
-                    <FiAlertCircle className="w-4 h-4" />
-                    {formErrors.stockQuantity}
-                  </p>
-                )}
-              </div>
+              {!formData.isCombo && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Stock Quantity *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={formData.stockQuantity}
+                    onChange={(e) => {
+                      setFormData({ ...formData, stockQuantity: e.target.value });
+                      if (formErrors.stockQuantity) {
+                        const { stockQuantity: _, ...rest } = formErrors;
+                        setFormErrors(rest);
+                      }
+                    }}
+                    className={`w-full px-4 py-2 border rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500 ${
+                      formErrors.stockQuantity ? "border-red-300" : "border-gray-300"
+                    }`}
+                  />
+                  {formErrors.stockQuantity && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center gap-1">
+                      <FiAlertCircle className="w-4 h-4" />
+                      {formErrors.stockQuantity}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Images */}
               <div>
@@ -732,7 +886,145 @@ export default function AdminProductsPage() {
                   />
                   <span className="ml-2 text-sm text-gray-700">Active</span>
                 </label>
+                <label className="flex items-center">
+                  <input
+                    type="checkbox"
+                    checked={formData.isCombo}
+                    onChange={(e) => {
+                      setFormData({ ...formData, isCombo: e.target.checked });
+                      if (!e.target.checked) {
+                        setFormData({ ...formData, comboItems: [], comboEndsAt: "" });
+                      }
+                    }}
+                    className="rounded border-gray-300 text-burgundy-600 focus:ring-burgundy-500"
+                  />
+                  <span className="ml-2 text-sm text-gray-700">Combo Product</span>
+                </label>
               </div>
+
+              {/* Combo Components (only when combo mode is on) */}
+              {formData.isCombo && (
+                <>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Components (2–4)
+                    </label>
+                    <div className="flex gap-2 mb-3">
+                      <input
+                        type="text"
+                        value={componentSearch}
+                        onChange={(e) => setComponentSearch(e.target.value)}
+                        placeholder="Search products by name..."
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500"
+                      />
+                      {loadingComponents && <span className="text-xs text-gray-500">Searching...</span>}
+                    </div>
+                    {componentResults.length > 0 && (
+                      <div className="max-h-48 overflow-y-auto border border-gray-200 rounded-lg mb-3">
+                        {componentResults.map((p) => (
+                          <div
+                            key={p._id}
+                            className="flex items-center gap-3 p-2 border-b last:border-0 hover:bg-gray-50"
+                          >
+                            <div className="w-10 h-10 flex-shrink-0 rounded overflow-hidden">
+                              {p.mainImage ? (
+                                <Image src={p.mainImage} alt={p.name} fill className="object-cover" />
+                              ) : (
+                                <div className="w-full h-full bg-gray-100 flex items-center justify-center">
+                                  <span className="text-xs text-gray-400">no img</span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-gray-900">{p.name}</p>
+                              <p className="text-xs text-gray-500">GH₵{p.price.toFixed(2)}</p>
+                            </div>
+                            <button
+                              onClick={() => addComponent(p)}
+                              disabled={(formData.comboItems || []).some((i) => i.productId === p._id) || (formData.comboItems || []).length >= 4}
+                              className="px-3 py-1.5 text-xs border border-gray-300 rounded hover:bg-burgundy-700 hover:text-white transition-colors disabled:opacity-50"
+                            >
+                              Add
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-medium text-gray-500 mb-1">
+                        Selected Components
+                      </label>
+                      <div className="space-y-2">
+                        {(formData.comboItems || []).map((item, index) => (
+                          <div
+                            key={item.productId}
+                            className="flex items-center gap-3 p-2 bg-gray-50 rounded border border-gray-100"
+                          >
+                            <span className="text-sm font-medium text-gray-900 line-clamp-1 w-32">
+                              {item.name}
+                            </span>
+                            <span className="text-sm text-gray-500 w-12">
+                              GH₵{(item.price || 0).toFixed(2)}
+                            </span>
+                            <div className="flex-1">
+                              <label className="block text-xs text-gray-500 mb-1">Qty</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={5}
+                                value={item.quantity}
+                                onChange={(e) => updateComponentQuantity(index, parseInt(e.target.value) || 1)}
+                                className="w-16 px-2 py-1 border border-gray-300 rounded text-sm"
+                              />
+                            </div>
+                            <button
+                              onClick={() => removeComponent(index)}
+                              className="p-1 text-red-500 hover:bg-red-50 rounded"
+                            >
+                              <FiX className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                        {(formData.comboItems || []).length === 0 && (
+                          <p className="text-xs text-gray-500 text-center py-2">No components added yet</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-gray-200">
+                      <div>
+                        <p className="text-xs text-gray-500">Regular Total</p>
+                        <p className="text-sm font-bold text-gray-900">
+                          GH₵{formData.comboRegularTotal.toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500">Your Saving</p>
+                        <p className="text-sm font-bold text-green-700">
+                          GH₵{formData.comboSavings.toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Combo Ends At (optional)
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={formData.comboEndsAt}
+                        onChange={(e) => setFormData({ ...formData, comboEndsAt: e.target.value })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        Controls only the &quot;Christmas Combo&quot; badge/countdown wording; does not block purchase.
+                      </p>
+                    </div>
+                  </div>
+                </>
+                )
+              }
 
               {/* Submit */}
               <div className="flex justify-end gap-3 pt-4">
