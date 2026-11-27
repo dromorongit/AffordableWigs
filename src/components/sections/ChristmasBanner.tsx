@@ -2,12 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 
 // Christmas promo banner. To remove it, delete this file, its export in
-// ./index.ts, the <ChristmasBanner /> line in src/app/page.tsx, and the
-// hasBannerAbove prop on <HeroSection /> in the same file (the hero then
-// restores its own pt-20 header offset).
+// ./index.ts and the <ChristmasBanner /> line in src/app/page.tsx.
+// <main> keeps its own pt-20, so the hero still clears the fixed header.
 export function ChristmasBanner() {
   return (
-    <div className="pt-20">
+    <div className="sticky top-20 z-40 w-full bg-background">
       <Link href="/shop?isCombo=true" className="block w-full">
         <Image
           src="/images/xmasbanner.jpg"

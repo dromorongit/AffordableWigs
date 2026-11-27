@@ -17,9 +17,9 @@ export default function HomePage() {
   return (
     <>
       <Header />
-      <main>
+      <main className="pt-20">
         <ChristmasBanner />
-        <HeroSection hasBannerAbove />
+        <HeroSection />
         <CategoriesSection />
         <FeaturedProductsSection />
         <BestSellerProductsSection />

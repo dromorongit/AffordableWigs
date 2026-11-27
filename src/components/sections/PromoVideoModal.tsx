@@ -214,9 +214,6 @@ export function PromoVideoModal() {
             />
           </svg>
         </button>
-        <p className="mt-2 text-center text-xs text-white/80">
-          Starts muted — use the speaker control for sound.
-        </p>
       </div>
     </div>
   );
