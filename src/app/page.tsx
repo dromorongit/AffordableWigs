@@ -10,6 +10,7 @@ import {
   ServicesSection,
   CTASection,
   ChristmasBanner,
+  PromoVideoModal,
 } from "@/components/sections";
 
 export default function HomePage() {
@@ -29,6 +30,7 @@ export default function HomePage() {
         <CTASection />
       </main>
       <Footer />
+      <PromoVideoModal />
     </>
   );
 }

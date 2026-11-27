@@ -4,6 +4,7 @@ function shouldExcludePath(pathname: string): boolean {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/images/") ||
+    pathname.startsWith("/videos/") ||
     pathname === "/favicon.ico" ||
     pathname.startsWith("/static/")
   ) {
