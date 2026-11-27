@@ -241,11 +241,7 @@ function CheckoutSuccessContent() {
                     </div>
                   )}
                   <div className="flex justify-between items-center">
-                    <span className="text-brand-gray">Shipping</span>
-                    <span className="text-lg font-medium text-brand-black">
-                      {BRAND.currencySymbol}
-                      {(orderDetails?.shipping || 0).toLocaleString()}
-                    </span>
+                    <span className="text-brand-gray">Delivery fee: To be confirmed</span>
                   </div>
                   <div className="flex justify-between items-center pt-2 border-t border-brand-light-gray">
                     <span className="text-brand-gray">Amount Paid</span>

@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
           id: "demo-user-1",
           email: email.toLowerCase(),
           name: demoUser.name,
+          role: "customer",
         };
         
         // Generate JWT token

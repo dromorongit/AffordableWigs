@@ -2,13 +2,20 @@ import { connectDB } from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
 import Order from "@/models/Order";
+import ProductReview from "@/models/ProductReview";
 import Link from "next/link";
-import { FiShoppingBag, FiShoppingCart, FiTag, FiAlertCircle, FiAlertTriangle, FiXCircle, FiScissors } from "react-icons/fi";
+import Image from "next/image";
+import { FiShoppingBag, FiShoppingCart, FiTag, FiAlertCircle, FiAlertTriangle, FiXCircle, FiScissors, FiStar } from "react-icons/fi";
+
+// This dashboard reads live DB data and must not be statically generated at
+// build time (a missing/unreachable database must not block the build).
+export const dynamic = "force-dynamic";
 
 interface DashboardStats {
   totalProducts: number;
   totalCategories: number;
   totalOrders: number;
+  pendingReviews: number;
   recentOrders: any[];
   lowStockProducts: any[];
   outOfStockProducts: any[];
@@ -18,16 +25,19 @@ interface DashboardStats {
   top5StylingServices: any[];
   percentageWithStyling: string;
   totalOrdersForPercentage: number;
+  paymentFlaggedCount: number;
 }
 
 async function getDashboardStats(): Promise<DashboardStats> {
   try {
     await connectDB();
 
-    const [totalProducts, totalCategories, totalOrdersCount] = await Promise.all([
+    const [totalProducts, totalCategories, totalOrdersCount, pendingReviewsCount, flaggedOrdersCount] = await Promise.all([
       Product.countDocuments({ isActive: true }),
       Category.countDocuments({ isActive: true }),
       Order.countDocuments({ paymentStatus: "paid" }),
+      ProductReview.countDocuments({ status: "pending" }),
+      Order.countDocuments({ paymentFlagged: true }),
     ]);
 
     const [stylingRevenueResult, totalStyledOrders, allServicesStats, topServices] = await Promise.all([
@@ -80,6 +90,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
       totalProducts,
       totalCategories,
       totalOrders: totalOrdersCount,
+      pendingReviews: pendingReviewsCount,
       recentOrders: services,
       lowStockProducts,
       outOfStockProducts,
@@ -93,6 +104,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
       })),
       percentageWithStyling: totalOrdersCount > 0 ? ((totalStyledOrders / totalOrdersCount) * 100).toFixed(1) : "0",
       totalOrdersForPercentage: totalOrdersCount,
+      paymentFlaggedCount: flaggedOrdersCount,
     };
   } catch (error) {
     console.error("Error fetching dashboard stats:", error);
@@ -100,6 +112,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
       totalProducts: 0,
       totalCategories: 0,
       totalOrders: 0,
+      pendingReviews: 0,
       recentOrders: [],
       lowStockProducts: [],
       outOfStockProducts: [],
@@ -109,6 +122,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
       top5StylingServices: [],
       percentageWithStyling: "0",
       totalOrdersForPercentage: 0,
+      paymentFlaggedCount: 0,
     };
   }
 }
@@ -188,6 +202,45 @@ export default async function AdminDashboardPage() {
               <p className="text-sm font-medium text-gray-500">Styled Orders</p>
               <p className="text-2xl font-bold text-gray-900">{stats.totalStyledOrders}</p>
             </div>
+          </div>
+        </div>
+
+        {/* Flagged Payments */}
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-red-100">
+          <div className="flex items-center">
+            <div className="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center">
+              <FiAlertCircle className="w-6 h-6 text-red-700" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-500">Flagged Payments</p>
+              <Link
+                href="/admin/orders?paymentFlagged=true"
+                className="text-2xl font-bold text-red-700 hover:underline"
+              >
+                {stats.paymentFlaggedCount}
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Reviews awaiting approval */}
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+          <div className="flex items-center">
+            <div className="w-12 h-12 bg-amber-50 rounded-lg flex items-center justify-center">
+              <FiStar className="w-6 h-6 text-amber-600" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-500">Reviews awaiting approval</p>
+              <p className="text-2xl font-bold text-gray-900">{stats.pendingReviews}</p>
+            </div>
+          </div>
+          <div className="mt-4">
+            <Link
+              href="/admin/product-reviews?status=pending"
+              className="text-sm text-[#800020] hover:text-[#800020] inline-flex items-center gap-1 font-medium"
+            >
+              View pending <span>→</span>
+            </Link>
           </div>
         </div>
       </div>
@@ -304,12 +357,14 @@ export default async function AdminDashboardPage() {
                 {stats.lowStockProducts.map((product: any) => (
                   <div key={product._id} className="flex items-center justify-between p-3 bg-amber-50 rounded-lg">
                     <div className="flex items-center">
-                      <div className="w-10 h-10 bg-gray-200 rounded-lg overflow-hidden">
+                      <div className="w-10 h-10 bg-gray-200 rounded-lg overflow-hidden relative">
                         {product.mainImage && (
-                          <img
+                          <Image
                             src={product.mainImage}
                             alt={product.name}
-                            className="w-full h-full object-cover"
+                            fill
+                            sizes="40px"
+                            className="object-cover"
                           />
                         )}
                       </div>
@@ -351,12 +406,14 @@ export default async function AdminDashboardPage() {
                 {stats.outOfStockProducts.map((product: any) => (
                   <div key={product._id} className="flex items-center justify-between p-3 bg-gray-100 rounded-lg">
                     <div className="flex items-center">
-                      <div className="w-10 h-10 bg-gray-300 rounded-lg overflow-hidden">
+                      <div className="w-10 h-10 bg-gray-300 rounded-lg overflow-hidden relative">
                         {product.mainImage && (
-                          <img
+                          <Image
                             src={product.mainImage}
                             alt={product.name}
-                            className="w-full h-full object-cover grayscale"
+                            fill
+                            sizes="40px"
+                            className="object-cover grayscale"
                           />
                         )}
                       </div>

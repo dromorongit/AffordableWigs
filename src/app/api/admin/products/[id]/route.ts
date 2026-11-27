@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Product from "@/models/Product";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, productSchema } from "@/lib/validation";
 
 // GET - Get single product
 // PUT - Update product
@@ -50,10 +51,28 @@ export async function PUT(
 
     await connectDB();
 
-    const data = await request.json();
+    const body = await request.json();
+    const validation = validateInput(productSchema.partial(), body);
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: validation.errors?.join(", ") || "Invalid input" },
+        { status: 400 }
+      );
+    }
+
+    const data = validation.data!;
+
+    // Build update object from schema-declared fields only (no mass assignment).
+    // Omit undefined so Mongoose defaults are not overridden.
+    const updateData: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        updateData[key] = value;
+      }
+    }
 
     // If updating name, generate new slug
-    if (data.name) {
+    if (data.name !== undefined) {
       const slug = data.name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
@@ -72,12 +91,12 @@ export async function PUT(
         );
       }
 
-      data.slug = slug;
+      updateData.slug = slug;
     }
 
     const product = await Product.findByIdAndUpdate(
       params.id,
-      { $set: data },
+      { $set: updateData },
       { new: true, runValidators: true }
     ).populate("category", "name");
 

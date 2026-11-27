@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiX, FiAlertCircle } from "react-icons/fi";
 import ImageUploader from "@/components/admin/ImageUploader";
+import Image from "next/image";
 import { useToast } from "@/components/ui";
 
 interface Category {
@@ -198,10 +199,12 @@ export default function AdminCategoriesPage() {
                 {/* Image */}
                 <div className="h-32 bg-gray-100 relative">
                   {category.image ? (
-                    <img
+                    <Image
                       src={category.image}
                       alt={category.name}
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="100vw"
+                      className="object-cover"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-gray-400">

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { FiPlus, FiEdit2, FiTrash2, FiX } from "react-icons/fi";
 import ImageUploader from "@/components/admin/ImageUploader";
+import Image from "next/image";
 
 interface Service {
   _id: string;
@@ -165,11 +166,13 @@ export default function AdminServicesPage() {
                     </div>
                     <p className="text-sm text-gray-600 mt-2">{service.description}</p>
                     {service.image && (
-                      <div className="mt-3 w-32 h-20 rounded-lg overflow-hidden bg-gray-100">
-                        <img
+                      <div className="mt-3 w-32 h-20 rounded-lg overflow-hidden bg-gray-100 relative">
+                        <Image
                           src={service.image}
                           alt={service.title}
-                          className="w-full h-full object-cover"
+                          fill
+                          sizes="128px"
+                          className="object-cover"
                         />
                       </div>
                     )}

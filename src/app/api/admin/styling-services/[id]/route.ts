@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import StylingService from "@/models/StylingService";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, stylingServiceSchema } from "@/lib/validation";
 
 export async function GET(
   request: NextRequest,
@@ -48,18 +49,30 @@ export async function PUT(
     await connectDB();
 
     const body = await request.json();
+    const validation = validateInput(stylingServiceSchema.partial(), body);
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: validation.errors?.join(", ") || "Invalid input" },
+        { status: 400 }
+      );
+    }
 
-    const updateData: any = {};
+    const data = validation.data!;
 
-    if (body.name !== undefined) updateData.name = body.name.trim();
-    if (body.description !== undefined) updateData.description = body.description.trim();
-    if (body.price !== undefined) updateData.price = Number(body.price);
-    if (body.isActive !== undefined) updateData.isActive = body.isActive;
-    if (body.sortOrder !== undefined) updateData.sortOrder = Number(body.sortOrder);
-    if (body.estimatedDuration !== undefined) updateData.estimatedDuration = body.estimatedDuration.trim();
+    // Build update object from schema-declared fields only (no mass assignment).
+    // Omit undefined so Mongoose defaults are not overridden.
+    const updateData: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        updateData[key] = value;
+      }
+    }
 
-    if (body.slug !== undefined) {
-      const slug = body.slug.toLowerCase().trim().replace(/[^a-z0-9-]+/g, "-");
+    if (data.slug !== undefined) {
+      const slug = data.slug
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9-]+/g, "-");
       const existing = await StylingService.findOne({ slug, _id: { $ne: params.id } });
       if (existing) {
         return NextResponse.json(

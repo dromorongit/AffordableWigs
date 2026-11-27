@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
+import { useAddToCart } from "@/hooks/useAddToCart";
 import { CartItemProduct } from "@/types/cart";
 import { IProductPopulated } from "@/types/product";
 import { BRAND, CONTACT } from "@/constants";
@@ -43,7 +44,8 @@ function convertToCartProduct(product: IProductPopulated): CartItemProduct {
 }
 
 export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps) {
-  const { addToCart, setIsCartOpen } = useCart();
+  const { addToCart: addToCartWithAuth, isLoading: isAuthLoading, isAuthenticated } = useAddToCart();
+  const { setIsCartOpen } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const [stylingType, setStylingType] = useState("none");
@@ -88,16 +90,20 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
   const whatsAppLink = `${CONTACT.whatsappLink}?text=${whatsAppMessage}`;
 
   const handleAddToCart = () => {
-    if (!purchasable) return;
+    if (!purchasable || isAuthLoading) return;
 
     setIsAdding(true);
     const cartProduct = convertToCartProduct(product);
-    addToCart(cartProduct, quantity, stylingType, stylingName, stylingPrice);
+    addToCartWithAuth(cartProduct, quantity, stylingType, stylingName, stylingPrice);
 
-    setTimeout(() => {
+    if (isAuthenticated) {
+      setTimeout(() => {
+        setIsAdding(false);
+        setIsCartOpen(true);
+      }, 500);
+    } else {
       setIsAdding(false);
-      setIsCartOpen(true);
-    }, 500);
+    }
   };
 
   // Clamp quantity to max allowed whenever stockQuantity changes
@@ -198,7 +204,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
               setStylingName(name);
               setStylingPrice(price);
             }}
-            disabled={isAdding}
+          disabled={isAdding || isAuthLoading}
           />
         </>
       )}

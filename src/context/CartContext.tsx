@@ -102,10 +102,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (isHydrated) {
-      saveCartToStorage(cart);
-    }
-  }, [cart, isHydrated]);
+    if (!isHydrated) return;
+    let cancelled = false;
+    fetch("/api/styling-services")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.services) return;
+        const priceMap = new Map<string, number>(
+          data.services.map((s: { _id: string; price: number }) => [s._id, Number(s.price)])
+        );
+        setCart((prevCart) => {
+          const newItems = prevCart.items.map((item) => {
+            if (item.stylingType && item.stylingType !== "none" && priceMap.has(item.stylingType)) {
+              return { ...item, stylingPrice: priceMap.get(item.stylingType) as number };
+            }
+            return item;
+          });
+          const subtotal = calculateSubtotal(newItems);
+          const stylingTotal = calculateStylingTotal(newItems);
+          return { items: newItems, subtotal, stylingTotal, total: subtotal + stylingTotal };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isHydrated]);
 
   const addToCart = useCallback((product: CartItemProduct, quantity: number = 1, stylingType: string = "none", stylingName: string = "No Styling", stylingPrice: number = 0, stylingInstructions: string = "") => {
     setCart((prevCart) => {

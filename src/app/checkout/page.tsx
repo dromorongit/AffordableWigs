@@ -397,13 +397,13 @@ export default function CheckoutPage() {
                     </span>
                   </div>
 
-                  {/* Shipping */}
+                  {/* Delivery fee */}
                   <div className="flex justify-between items-center py-3 border-t border-neutral-light">
-                    <span className="text-text-light">Shipping</span>
-                    <span className="text-lg font-medium text-text-primary">
-                      {BRAND.currencySymbol}0
-                    </span>
+                    <span className="text-text-light">Delivery fee: To be confirmed</span>
                   </div>
+                  <p className="text-sm text-text-light mt-1">
+                    Delivery fee will be confirmed after your order is placed.
+                  </p>
 
                   {/* Total */}
                   <div className="flex justify-between items-center py-3 border-t border-neutral-light">

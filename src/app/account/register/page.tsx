@@ -84,6 +84,12 @@ function RegisterContent({
                   </div>
                 )}
 
+                {callback === "/cart" && (
+                  <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-premium text-blue-700">
+                    Create an account to continue. Your item has been added to your cart.
+                  </div>
+                )}
+
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div>
                     <label

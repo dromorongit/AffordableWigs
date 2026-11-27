@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Category from "@/models/Category";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, categorySchema } from "@/lib/validation";
 
 // GET - List all categories
 export async function GET(request: NextRequest) {
@@ -50,15 +51,16 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const data = await request.json();
-
-    // Validate required fields
-    if (!data.name) {
+    const body = await request.json();
+    const validation = validateInput(categorySchema, body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Category name is required" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
+
+    const data = validation.data!;
 
     // Generate slug from name
     const slug = data.name
@@ -75,9 +77,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create category
+    // Create category - only schema-declared fields are written (no mass assignment)
     const category = await Category.create({
-      ...data,
+      name: data.name,
+      description: data.description,
+      image: data.image,
+      isActive: data.isActive,
+      sortOrder: data.sortOrder,
       slug,
     });
 

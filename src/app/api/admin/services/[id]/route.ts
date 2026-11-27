@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Service from "@/models/Service";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, serviceSchema } from "@/lib/validation";
 
 // GET - Get single service
 export async function GET(
@@ -49,11 +50,29 @@ export async function PUT(
 
     await connectDB();
 
-    const data = await request.json();
+    const body = await request.json();
+    const validation = validateInput(serviceSchema.partial(), body);
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: validation.errors?.join(", ") || "Invalid input" },
+        { status: 400 }
+      );
+    }
+
+    const data = validation.data!;
+
+    // Build update object from schema-declared fields only (no mass assignment).
+    // Omit undefined so Mongoose defaults are not overridden.
+    const updateData: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        updateData[key] = value;
+      }
+    }
 
     const service = await Service.findByIdAndUpdate(
       params.id,
-      { $set: data },
+      { $set: updateData },
       { new: true, runValidators: true }
     );
 

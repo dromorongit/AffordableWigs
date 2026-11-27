@@ -3,9 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
-
-// Valid order statuses
-const ORDER_STATUSES = ["Paid", "Processing", "Ready for Delivery", "Delivered", "Cancelled"];
+import { validateInput, orderStatusSchema } from "@/lib/validation";
 
 // GET - Get single order
 export async function GET(
@@ -57,19 +55,23 @@ export async function PUT(
 
     await connectDB();
 
-    const data = await request.json();
-
-    // Validate order status
-    if (data.orderStatus && !ORDER_STATUSES.includes(data.orderStatus)) {
+    const body = await request.json();
+    const validation = validateInput(orderStatusSchema, body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Invalid order status" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
 
+    const { orderStatus } = validation.data!;
+
+    // Only orderStatus may be changed through this route. paymentStatus,
+    // total, items, userId and paymentReference are intentionally ignored -
+    // payment state may only change through verified Paystack flows.
     const order = await Order.findByIdAndUpdate(
       params.id,
-      { $set: { orderStatus: data.orderStatus } },
+      { $set: { orderStatus } },
       { new: true }
     );
 

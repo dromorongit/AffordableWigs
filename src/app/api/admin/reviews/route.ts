@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Review from "@/models/Review";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, reviewSchema } from "@/lib/validation";
 
 // GET - List all reviews
 export async function GET(request: NextRequest) {
@@ -59,26 +60,24 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const data = await request.json();
-
-    // Validate required fields
-    if (!data.customerName || !data.message || !data.rating) {
+    const body = await request.json();
+    const validation = validateInput(reviewSchema, body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Customer name, message, and rating are required" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
 
-    // Validate rating
-    if (data.rating < 1 || data.rating > 5) {
-      return NextResponse.json(
-        { error: "Rating must be between 1 and 5" },
-        { status: 400 }
-      );
-    }
+    const data = validation.data!;
 
-    // Create review
-    const review = await Review.create(data);
+    // Create review - only schema-declared fields are written (no mass assignment)
+    const review = await Review.create({
+      customerName: data.customerName,
+      message: data.message,
+      rating: data.rating,
+      isVisible: data.isVisible ?? true,
+    });
 
     return NextResponse.json({ success: true, review }, { status: 201 });
   } catch (error: any) {

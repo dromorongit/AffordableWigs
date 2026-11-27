@@ -234,7 +234,7 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
           <FiStar className="w-5 h-5 fill-current" />
           <div>
             <p className="font-medium">Loved your purchase?</p>
-            <p className="text-sm opacity-90">You can review your items once you receive them.</p>
+            <p className="text-sm opacity-90">Loved your purchase? Share a review of your items from your reviews page.</p>
           </div>
           <Link
             href="/account/reviews"
@@ -418,8 +418,7 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
               <span className="text-text-primary">{BRAND.currencySymbol}{stylingTotal.toLocaleString()}</span>
             </div>
             <div className="flex justify-between py-2">
-              <span className="text-text-light">Shipping</span>
-              <span className="text-text-primary">{BRAND.currencySymbol}{(order.shipping || 0).toLocaleString()}</span>
+              <span className="text-text-light">Delivery fee: To be confirmed</span>
             </div>
             <div className="flex justify-between py-2">
               <span className="font-medium text-text-primary">Total</span>

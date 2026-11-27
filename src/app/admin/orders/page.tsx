@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { FiSearch, FiEye, FiX } from "react-icons/fi";
 import { BRAND } from "@/constants";
+import Image from "next/image";
 
 interface OrderItem {
   productId: string;
@@ -39,6 +40,7 @@ interface Order {
   currency: string;
   paymentReference?: string;
   paymentStatus: string;
+  paymentFlagged?: boolean;
   orderStatus: string;
   createdAt: string;
 }
@@ -50,6 +52,7 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [flaggedFilter, setFlaggedFilter] = useState<"all" | "flagged">("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -61,6 +64,7 @@ export default function AdminOrdersPage() {
       const params = new URLSearchParams();
       if (search) params.append("search", search);
       if (statusFilter) params.append("orderStatus", statusFilter);
+      if (flaggedFilter === "flagged") params.append("paymentFlagged", "true");
       params.append("page", currentPage.toString());
       params.append("limit", "10");
 
@@ -76,7 +80,7 @@ export default function AdminOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, currentPage]);
+  }, [search, statusFilter, flaggedFilter, currentPage]);
 
   useEffect(() => {
     fetchOrders();
@@ -155,6 +159,14 @@ export default function AdminOrdersPage() {
               </option>
             ))}
           </select>
+          <select
+            value={flaggedFilter}
+            onChange={(e) => setFlaggedFilter(e.target.value as "all" | "flagged")}
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500"
+          >
+            <option value="all">All Payments</option>
+            <option value="flagged">Flagged Only</option>
+          </select>
         </div>
       </div>
 
@@ -186,6 +198,9 @@ export default function AdminOrdersPage() {
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     Status
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    Payment Flag
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     Date
@@ -233,6 +248,15 @@ export default function AdminOrdersPage() {
                         <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(order.orderStatus)}`}>
                           {order.orderStatus}
                         </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        {order.paymentFlagged ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-red-200 bg-red-100 text-red-700">
+                            Payment flagged: amount mismatch, check Paystack
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-500">
                         {new Date(order.createdAt).toLocaleDateString()}
@@ -382,10 +406,12 @@ export default function AdminOrdersPage() {
                           <td className="px-4 py-3">
                             <div className="flex items-center">
                               {item.mainImage && (
-                                <img
+                                <Image
                                   src={item.mainImage}
                                   alt={item.name}
-                                  className="w-10 h-10 object-cover rounded mr-3"
+                                  width={40}
+                                  height={40}
+                                  className="object-cover rounded mr-3"
                                 />
                               )}
                               <span className="text-sm text-gray-900">{item.name}</span>
@@ -432,14 +458,14 @@ export default function AdminOrdersPage() {
                            GH₵{calculateOrderStylingTotal(selectedOrder).toFixed(2)}
                          </td>
                        </tr>
-                       <tr>
-                         <td colSpan={4} className="px-4 py-3 text-sm font-medium text-gray-700 text-right">
-                           Shipping
-                         </td>
-                         <td className="px-4 py-3 text-sm text-gray-900 text-right">
-                           GH₵{(selectedOrder.shipping || 0).toFixed(2)}
-                         </td>
-                       </tr>
+                        <tr>
+                          <td colSpan={4} className="px-4 py-3 text-sm font-medium text-gray-700 text-right">
+                            Delivery fee: To be confirmed
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-900 text-right">
+                            &mdash;
+                          </td>
+                        </tr>
                        <tr>
                          <td colSpan={4} className="px-4 py-3 text-sm font-bold text-gray-900 text-right">
                            Grand Total
@@ -475,6 +501,11 @@ export default function AdminOrdersPage() {
                   <p className="text-sm">
                     <span className="font-medium">Currency:</span> {selectedOrder.currency}
                   </p>
+                  {selectedOrder.paymentFlagged && (
+                    <p className="text-sm text-red-700 font-medium border border-red-200 bg-red-100 rounded p-2">
+                      Payment flagged: amount mismatch, check Paystack
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

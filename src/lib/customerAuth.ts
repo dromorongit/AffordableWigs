@@ -20,6 +20,7 @@ export interface CustomerPayload {
   id: string;
   email: string;
   name: string;
+  role: "customer";
 }
 
 /**
@@ -30,16 +31,21 @@ export function generateCustomerToken(user: IUser): string {
     id: user._id.toString(),
     email: user.email,
     name: user.name,
+    role: "customer",
   };
   return jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN });
 }
 
 /**
- * Verify JWT token for customer
+ * Verify JWT token for customer. Rejects tokens that lack the customer role
+ * claim (including admin tokens), even when signed with the same secret.
  */
 export function verifyCustomerToken(token: string): CustomerPayload | null {
   try {
     const decoded = jwt.verify(token, getJwtSecret()) as CustomerPayload;
+    if (decoded.role !== "customer") {
+      return null;
+    }
     return decoded;
   } catch {
     return null;

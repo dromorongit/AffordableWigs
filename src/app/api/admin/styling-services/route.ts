@@ -4,6 +4,7 @@ import StylingService from "@/models/StylingService";
 import { getCurrentAdmin } from "@/lib/auth";
 import { escapeRegex } from "@/lib/utils";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, stylingServiceSchema } from "@/lib/validation";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -82,15 +83,20 @@ export async function POST(request: NextRequest) {
     await connectDB();
 
     const body = await request.json();
-
-    if (!body.name || !body.slug || !body.description || !body.estimatedDuration || body.price === undefined || body.price === null) {
+    const validation = validateInput(stylingServiceSchema, body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Name, slug, description, estimated duration, and price are required" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
 
-    const slug = body.slug.toLowerCase().trim().replace(/[^a-z0-9-]+/g, "-");
+    const data = validation.data!;
+
+    const slug = data.slug
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9-]+/g, "-");
 
     const existing = await StylingService.findOne({ slug });
     if (existing) {
@@ -101,13 +107,13 @@ export async function POST(request: NextRequest) {
     }
 
     const service = await StylingService.create({
-      name: body.name.trim(),
+      name: data.name,
       slug,
-      description: body.description.trim(),
-      price: Number(body.price),
-      isActive: body.isActive !== undefined ? body.isActive : true,
-      sortOrder: Number(body.sortOrder) || 0,
-      estimatedDuration: body.estimatedDuration.trim(),
+      description: data.description,
+      price: data.price,
+      isActive: data.isActive ?? true,
+      sortOrder: data.sortOrder ?? 0,
+      estimatedDuration: data.estimatedDuration,
     });
 
     return NextResponse.json({ success: true, service }, { status: 201 });

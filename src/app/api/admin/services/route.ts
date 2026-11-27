@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Service from "@/models/Service";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, serviceSchema } from "@/lib/validation";
 
 // GET - List all services
 export async function GET(request: NextRequest) {
@@ -50,18 +51,25 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const data = await request.json();
-
-    // Validate required fields
-    if (!data.title || !data.description) {
+    const body = await request.json();
+    const validation = validateInput(serviceSchema, body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Title and description are required" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
 
-    // Create service
-    const service = await Service.create(data);
+    const data = validation.data!;
+
+    // Create service - only schema-declared fields are written (no mass assignment)
+    const service = await Service.create({
+      title: data.title,
+      description: data.description,
+      image: data.image,
+      isActive: data.isActive ?? true,
+      sortOrder: data.sortOrder ?? 0,
+    });
 
     return NextResponse.json({ success: true, service }, { status: 201 });
   } catch (error: any) {

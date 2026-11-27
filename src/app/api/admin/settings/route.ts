@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Settings from "@/models/Settings";
+import { validateInput, settingsSchema } from "@/lib/validation";
 
 // GET: Retrieve maintenance mode setting
 export async function GET(request: NextRequest) {
@@ -26,15 +27,16 @@ export async function POST(request: NextRequest) {
   try {
     await connectDB();
     
-    const { maintenanceMode } = await request.json();
-    
-    // Validate input
-    if (typeof maintenanceMode !== "boolean") {
+    const body = await request.json();
+    const validation = validateInput(settingsSchema, body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "maintenanceMode must be a boolean" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
+
+    const { maintenanceMode } = validation.data!;
     
     console.log(`[Settings API] Updating maintenanceMode to: ${maintenanceMode}`);
     // Update or create the maintenance mode setting

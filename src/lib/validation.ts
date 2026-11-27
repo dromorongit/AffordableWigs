@@ -97,8 +97,82 @@ export const categorySchema = z.object({
     .max(100, "Category name cannot exceed 100 characters")
     .transform(sanitizeString),
   description: z.string().max(500).optional(),
+  image: z.string()
+    .optional()
+    .refine((val) => !val || isValidUrl(val), { message: "Image must be a valid URL" }),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().min(0).optional(),
+});
+
+// Service validation schema
+export const serviceSchema = z.object({
+  title: z.string()
+    .min(1, "Service title is required")
+    .max(150, "Title cannot exceed 150 characters")
+    .transform(sanitizeString),
+  description: z.string()
+    .min(1, "Description is required")
+    .max(2000, "Description cannot exceed 2000 characters")
+    .transform(sanitizeString),
+  image: z.string()
+    .optional()
+    .refine((val) => !val || isValidUrl(val), { message: "Image must be a valid URL" }),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).optional(),
+});
+
+// Styling service validation schema
+export const stylingServiceSchema = z.object({
+  name: z.string()
+    .min(1, "Service name is required")
+    .max(200, "Service name cannot exceed 200 characters")
+    .transform(sanitizeString),
+  slug: z.string()
+    .min(1, "Slug is required")
+    .max(200, "Slug cannot exceed 200 characters")
+    .transform(sanitizeString),
+  description: z.string()
+    .min(1, "Description is required")
+    .max(2000, "Description cannot exceed 2000 characters")
+    .transform(sanitizeString),
+  price: z.number()
+    .nonnegative("Price must be zero or greater"),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).optional(),
+  estimatedDuration: z.string()
+    .min(1, "Estimated duration is required")
+    .max(100, "Estimated duration cannot exceed 100 characters")
+    .optional(),
+});
+
+// Admin order status update schema (orderStatus only)
+export const orderStatusSchema = z.object({
+  orderStatus: z.enum(["Paid", "Processing", "Ready for Delivery", "Delivered", "Cancelled"], {
+    required_error: "Order status is required",
+    invalid_type_error: "Order status must be one of: Paid, Processing, Ready for Delivery, Delivered, Cancelled",
+  }),
+});
+
+// Legacy review validation schema (admin)
+export const reviewSchema = z.object({
+  customerName: z.string()
+    .min(1, "Customer name is required")
+    .max(100, "Name cannot exceed 100 characters")
+    .transform(sanitizeString),
+  message: z.string()
+    .min(1, "Review message is required")
+    .max(2000, "Message cannot exceed 2000 characters")
+    .transform(sanitizeString),
+  rating: z.number()
+    .int("Rating must be a whole number")
+    .min(1, "Rating must be between 1 and 5")
+    .max(5, "Rating must be between 1 and 5"),
+  isVisible: z.boolean().optional(),
+});
+
+// Settings validation schema (admin)
+export const settingsSchema = z.object({
+  maintenanceMode: z.boolean(),
 });
 
 // Order validation schema
@@ -277,15 +351,43 @@ export const updateProductReviewSchema = z.object({
   message: "At least one field (rating, title, or comment) is required",
 });
 
+// Product review moderation schema (admin)
+export const moderateProductReviewSchema = z.object({
+  action: z.enum(["approve", "reject", "unpublish"], {
+    required_error: "Action is required",
+    invalid_type_error: "Action must be approve, reject, or unpublish",
+  }),
+  rejectionReason: z.string()
+    .trim()
+    .min(5, "Rejection reason must be at least 5 characters")
+    .max(300, "Rejection reason cannot exceed 300 characters")
+    .optional()
+    .default(""),
+}).refine((data) => {
+  if (data.action === "reject") {
+    return data.rejectionReason.length >= 5;
+  }
+  return true;
+}, {
+  message: "Rejection reason is required when rejecting a review (5–300 characters)",
+  path: ["rejectionReason"],
+});
+
 // Type exports
 export type ProductInput = z.infer<typeof productSchema>;
 export type CategoryInput = z.infer<typeof categorySchema>;
+export type ServiceInput = z.infer<typeof serviceSchema>;
+export type StylingServiceInput = z.infer<typeof stylingServiceSchema>;
+export type OrderStatusInput = z.infer<typeof orderStatusSchema>;
+export type ReviewInput = z.infer<typeof reviewSchema>;
+export type SettingsInput = z.infer<typeof settingsSchema>;
 export type OrderInput = z.infer<typeof orderSchema>;
 export type AdminLoginInput = z.infer<typeof adminLoginSchema>;
 export type PaymentInitInput = z.infer<typeof paymentInitSchema>;
 export type PaymentVerifyInput = z.infer<typeof paymentVerifySchema>;
 export type CreateProductReviewInput = z.infer<typeof createProductReviewSchema>;
 export type UpdateProductReviewInput = z.infer<typeof updateProductReviewSchema>;
+export type ModerateProductReviewInput = z.infer<typeof moderateProductReviewSchema>;
 
 /**
  * Validate and sanitize input with a given schema

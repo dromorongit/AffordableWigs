@@ -27,12 +27,21 @@ export default function CartPage() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    const initialInstructions: Record<string, string> = {};
-    cart.items.forEach((item) => {
-      initialInstructions[item.product._id] = item.stylingInstructions || "";
-    });
-    setInstructions(initialInstructions);
   }, []);
+
+  useEffect(() => {
+    setInstructions((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      cart.items.forEach((item) => {
+        if (!(item.product._id in next)) {
+          next[item.product._id] = item.stylingInstructions || "";
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [cart.items]);
 
   const handleStylingChange = (item: CartItem) => (stylingType: string, stylingName: string, stylingPrice: number, estimatedDuration?: string) => {
     updateStyling(item.product._id, stylingType, stylingName, stylingPrice, instructions[item.product._id] || "");
@@ -266,12 +275,9 @@ export default function CartPage() {
                     </span>
                   </div>
 
-                  {/* Shipping */}
+                  {/* Delivery fee */}
                   <div className="flex justify-between items-center py-3 border-b border-neutral-light">
-                    <span className="text-text-light">Shipping</span>
-                    <span className="text-lg font-medium text-text-primary">
-                      {BRAND.currencySymbol}0
-                    </span>
+                    <span className="text-text-light">Delivery fee: To be confirmed</span>
                   </div>
 
                   {/* Total */}

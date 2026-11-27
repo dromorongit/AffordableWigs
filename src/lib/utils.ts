@@ -13,11 +13,11 @@ export function escapeRegex(input: string): RegExp {
 /**
  * Delivery-fee rules used by the site.
  *
- * The storefront offers free nationwide delivery (checkout hard-codes
- * `shipping: 0` and the brand promises "Nationwide Delivery"), so the
- * server-computed delivery fee is always 0 GHS. This function is the single
- * place where that rule lives so payment initialization recomputes it
- * server-side instead of trusting the client.
+ * The delivery fee is to be decided later. For now the server-computed
+ * delivery fee is always 0 GHS (checkout hard-codes `shipping: 0`), and the
+ * order's shipping field stays at 0. This function is the single place where
+ * that rule lives so payment initialization recomputes it server-side
+ * instead of trusting the client.
  */
 export interface DeliveryFeeResult {
   deliveryFee: number;
@@ -25,7 +25,7 @@ export interface DeliveryFeeResult {
 }
 
 export function computeDeliveryFee(_subtotal: number): DeliveryFeeResult {
-  // Free nationwide delivery on all orders.
+  // Delivery fee to be decided later; returns 0 for now.
   const deliveryFee = 0;
   return { deliveryFee, shipping: deliveryFee };
 }

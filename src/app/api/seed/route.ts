@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Category from "@/models/Category";
 import Product from "@/models/Product";
 import { Types } from "mongoose";
+import { getCurrentAdmin } from "@/lib/auth";
 
 // Disable seed endpoint in production
 const SEED_ENABLED = process.env.NODE_ENV !== "production" || process.env.ALLOW_SEED === "true";
@@ -30,6 +31,14 @@ function categoryNameToSlug(name: string): string {
 }
 
 export async function POST() {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
   // Disable in production unless explicitly enabled via env var
   if (!SEED_ENABLED) {
     return NextResponse.json(

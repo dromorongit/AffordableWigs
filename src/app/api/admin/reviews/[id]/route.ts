@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Review from "@/models/Review";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { validateInput, reviewSchema } from "@/lib/validation";
 
 // GET - Get single review
 export async function GET(
@@ -49,19 +50,29 @@ export async function PUT(
 
     await connectDB();
 
-    const data = await request.json();
-
-    // Validate rating if provided
-    if (data.rating !== undefined && (data.rating < 1 || data.rating > 5)) {
+    const body = await request.json();
+    const validation = validateInput(reviewSchema.partial(), body);
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Rating must be between 1 and 5" },
+        { error: validation.errors?.join(", ") || "Invalid input" },
         { status: 400 }
       );
     }
 
+    const data = validation.data!;
+
+    // Build update object from schema-declared fields only (no mass assignment).
+    // Omit undefined so Mongoose defaults are not overridden.
+    const updateData: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        updateData[key] = value;
+      }
+    }
+
     const review = await Review.findByIdAndUpdate(
       params.id,
-      { $set: data },
+      { $set: updateData },
       { new: true, runValidators: true }
     );
 

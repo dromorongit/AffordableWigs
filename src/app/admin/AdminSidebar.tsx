@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState, useEffect } from "react";
 import { 
   FiGrid, 
   FiShoppingBag, 
   FiTag, 
   FiShoppingCart, 
   FiStar, 
+  FiClipboard,
   FiSettings,
   FiPackage,
   FiScissors,
@@ -20,20 +22,39 @@ interface AdminSidebarProps {
   onClose?: () => void;
 }
 
-const menuItems = [
-  { href: "/admin", label: "Dashboard", icon: FiGrid },
-  { href: "/admin/products", label: "Products", icon: FiShoppingBag },
-  { href: "/admin/categories", label: "Categories", icon: FiTag },
-  { href: "/admin/orders", label: "Orders", icon: FiShoppingCart },
-  { href: "/admin/styling-services", label: "Styling Services", icon: FiScissors },
-  { href: "/admin/services", label: "Services", icon: FiPackage },
-  { href: "/admin/reviews", label: "Reviews", icon: FiStar },
-  { href: "/admin/settings", label: "Settings", icon: FiSettings },
-];
+interface MenuItem {
+  href: string;
+  label: string;
+  icon: any;
+  badge?: number;
+}
 
 export default function AdminSidebar({ isOpen = true, onClose }: AdminSidebarProps) {
   const pathname = usePathname();
+  const [pendingCount, setPendingCount] = useState(0);
 
+  // Single lightweight count request on mount only - no polling storm
+  useEffect(() => {
+    fetch("/api/admin/product-reviews?status=pending&limit=1", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return { counts: { pending: 0 } };
+        return res.json();
+      })
+      .then((data) => setPendingCount((data?.counts as { pending?: number } | undefined)?.pending || 0))
+      .catch(() => setPendingCount(0));
+  }, []);
+
+  const menuItems: MenuItem[] = [
+    { href: "/admin", label: "Dashboard", icon: FiGrid },
+    { href: "/admin/products", label: "Products", icon: FiShoppingBag },
+    { href: "/admin/categories", label: "Categories", icon: FiTag },
+    { href: "/admin/orders", label: "Orders", icon: FiShoppingCart },
+    { href: "/admin/styling-services", label: "Styling Services", icon: FiScissors },
+    { href: "/admin/services", label: "Services", icon: FiPackage },
+    { href: "/admin/reviews", label: "Reviews", icon: FiStar },
+    { href: "/admin/product-reviews", label: "Product Reviews", icon: FiClipboard, badge: pendingCount },
+    { href: "/admin/settings", label: "Settings", icon: FiSettings },
+  ];
   const handleLogout = async () => {
     try {
       await fetch("/api/admin/logout", { method: "POST" });
@@ -103,6 +124,13 @@ export default function AdminSidebar({ isOpen = true, onClose }: AdminSidebarPro
                 >
                   <item.icon className={`w-5 h-5 mr-3 ${isActive(item.href) ? "text-white" : "text-gray-400"}`} />
                   {item.label}
+                  {item.badge && item.badge > 0 && (
+                    <span className={`ml-auto px-2 py-0.5 rounded text-xs font-bold ${
+                      isActive(item.href) ? "bg-amber-200 text-amber-900" : "bg-[#800020] text-white"
+                    }`}>
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}

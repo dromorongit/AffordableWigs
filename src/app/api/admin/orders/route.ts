@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get("limit") || "20");
     const paymentStatus = searchParams.get("paymentStatus") || "";
     const orderStatus = searchParams.get("orderStatus") || "";
+    const paymentFlagged = searchParams.get("paymentFlagged");
     const search = searchParams.get("search") || "";
 
     const query: any = {};
@@ -34,6 +35,11 @@ export async function GET(request: NextRequest) {
     // Filter by order status
     if (orderStatus && orderStatus !== "all") {
       query.orderStatus = orderStatus;
+    }
+
+    // Filter by flagged payments
+    if (paymentFlagged !== null && paymentFlagged !== "") {
+      query.paymentFlagged = paymentFlagged === "true";
     }
 
     // Search by order number or customer name/email

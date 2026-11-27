@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiEye, FiX, FiCheck, FiAlertCircle, FiAlertTriangle } from "react-icons/fi";
 import ImageUploader from "@/components/admin/ImageUploader";
@@ -317,14 +318,16 @@ export default function AdminProductsPage() {
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center">
-                          <div className="w-10 h-10 bg-gray-200 rounded-lg overflow-hidden flex-shrink-0">
-                            {product.mainImage && (
-                              <img
-                                src={product.mainImage}
-                                alt={product.name}
-                                className="w-full h-full object-cover"
-                              />
-                            )}
+                            <div className="w-10 h-10 bg-gray-200 rounded-lg overflow-hidden flex-shrink-0 relative">
+                              {product.mainImage && (
+                                <Image
+                                  src={product.mainImage}
+                                  alt={product.name}
+                                  fill
+                                  sizes="40px"
+                                  className="object-cover"
+                                />
+                              )}
                           </div>
                           <div className="ml-4">
                             <div className="flex items-center gap-2">
@@ -643,10 +646,12 @@ export default function AdminProductsPage() {
                   <div className="mt-2 flex flex-wrap gap-2">
                     {formData.images.map((img, idx) => (
                       <div key={idx} className="relative group">
-                        <img
+                        <Image
                           src={img}
                           alt={`Additional ${idx + 1}`}
-                          className="w-16 h-16 object-cover rounded-lg border"
+                          fill
+                          sizes="64px"
+                          className="object-cover rounded-lg border"
                         />
                         <button
                           type="button"

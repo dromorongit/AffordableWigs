@@ -27,13 +27,13 @@ const DEMO_ORDERS = [
   {
     _id: "demo-order-2",
     orderNumber: "AWG-DEMO-002",
-    total: 340,
+    total: 360,
     subtotal: 280,
     currency: "GHS",
     paymentStatus: "paid",
     orderStatus: "Shipped",
     items: [
-      { productId: "p2", name: "Bob Cut Wig", price: 180, quantity: 1, stylingType: "closure", stylingName: "Closure Styling", stylingPrice: 60 },
+      { productId: "p2", name: "Bob Cut Wig", price: 180, quantity: 1, stylingType: "closure", stylingName: "Closure Styling", stylingPrice: 80 },
       { productId: "p3", name: "Wig Cap", price: 50, quantity: 2, stylingType: "none", stylingName: "No Styling", stylingPrice: 0 },
     ],
     customer: {

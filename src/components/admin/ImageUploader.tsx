@@ -97,6 +97,7 @@ export default function ImageUploader({ value, onChange, label = "Upload Image" 
       
       {value ? (
         <div className="relative group">
+          {/* eslint-disable-next-line @next/next/no-img-element -- preview may be a blob:/data: URL not supported by next/image */}
           <img
             src={value}
             alt="Preview"
