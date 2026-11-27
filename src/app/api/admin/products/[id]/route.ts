@@ -4,6 +4,7 @@ import Product from "@/models/Product";
 import { getCurrentAdmin } from "@/lib/auth";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
 import { validateInput, productSchema } from "@/lib/validation";
+import { revalidatePath } from "next/cache";
 
 // GET - Get single product
 // PUT - Update product
@@ -60,15 +61,158 @@ export async function PUT(
       );
     }
 
-    const data = validation.data!;
+    const data = validation.data;
+    if (!data) {
+      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+    }
+
+    const existing = (await Product.findById(params.id).lean()) as any;
+    if (!existing) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    // Determine effective combo state after update
+    const willBeCombo = data.isCombo !== undefined ? data.isCombo : existing.isCombo;
+    const effectiveItems = (data.comboItems !== undefined ? data.comboItems : (existing.comboItems || [])) as { productId: string; quantity: number }[];
+    const effectivePrice = data.price !== undefined ? Number(data.price) : Number(existing.price);
+
+    // Compare combo-defining fields against the existing document (actual values,
+    // not mere presence). The admin products page sends a FULL form on every save
+    // (isCombo, comboItems, price all present), so presence-based gating would
+    // re-trigger validation on unchanged resaves. Normalize comboItems by sorted
+    // productId plus quantity so order differences don't count as a change.
+    const existingComboItems = (existing.comboItems || []) as { productId: string; quantity: number }[];
+    const normalizeItems = (items: { productId: string; quantity: number }[]) =>
+      [...items]
+        .map((i) => ({ productId: String(i.productId), quantity: Number(i.quantity) }))
+        .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : a.quantity - b.quantity));
+
+    const isComboChanged = data.isCombo !== undefined && data.isCombo !== existing.isCombo;
+    const priceChanged = data.price !== undefined && Number(data.price) !== Number(existing.price);
+    const comboItemsChanged =
+      data.comboItems !== undefined &&
+      JSON.stringify(normalizeItems(data.comboItems)) !== JSON.stringify(normalizeItems(existingComboItems));
+
+    const comboFieldsChanged = isComboChanged || priceChanged || comboItemsChanged;
+
+    // Switching a combo off clears its components and end date
+    if (existing.isCombo && willBeCombo === false) {
+      data.comboItems = [];
+      data.comboEndsAt = undefined;
+    }
+
+    if (willBeCombo && comboFieldsChanged) {
+      // A product cannot list itself as a component
+      for (const item of effectiveItems) {
+        if (item.productId === params.id) {
+          return NextResponse.json(
+            { error: `A product cannot list itself as a component: ${existing.name}` },
+            { status: 400 }
+          );
+        }
+      }
+
+      // 2–4 components, distinct productIds, integer quantities 1–5
+      if (effectiveItems.length < 2 || effectiveItems.length > 4) {
+        return NextResponse.json(
+          { error: "A combo must have between 2 and 4 components" },
+          { status: 400 }
+        );
+      }
+      const itemIds = effectiveItems.map((i) => i.productId);
+      if (new Set(itemIds).size !== itemIds.length) {
+        return NextResponse.json(
+          { error: "Combo components must be distinct" },
+          { status: 400 }
+        );
+      }
+      for (const item of effectiveItems) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 5) {
+          return NextResponse.json(
+            { error: `Component quantity must be a whole number between 1 and 5: ${item.productId}` },
+            { status: 400 }
+          );
+        }
+      }
+
+      // Refuse to turn a product into a combo if it is a component of another combo
+      const turningIntoCombo = !existing.isCombo && willBeCombo;
+      if (turningIntoCombo) {
+        const usedInCombos = await Product.find({
+          isCombo: true,
+          "comboItems.productId": params.id,
+          _id: { $ne: params.id },
+        }).select("name").lean();
+
+        if (usedInCombos.length > 0) {
+          return NextResponse.json(
+            {
+              error: `Cannot convert "${existing.name}" into a combo: it is a component of ${usedInCombos.map((c) => c.name).join(", ")}`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
+      // Every component must exist, be active, and not be a combo
+      const componentIds = effectiveItems.map((i) => i.productId);
+      const components = await Product.find({ _id: { $in: componentIds } }).lean();
+      const componentById = new Map(components.map((c) => [c._id.toString(), c]));
+
+      for (const item of effectiveItems) {
+        const comp = componentById.get(item.productId);
+        if (!comp) {
+          return NextResponse.json(
+            { error: `Component product not found: ${item.productId}` },
+            { status: 400 }
+          );
+        }
+        if (!comp.isActive) {
+          return NextResponse.json(
+            { error: `Component is not active: ${comp.name}` },
+            { status: 400 }
+          );
+        }
+        if (comp.isCombo) {
+          return NextResponse.json(
+            { error: `Component cannot be a combo: ${comp.name}` },
+            { status: 400 }
+          );
+        }
+      }
+
+      const regularTotal = effectiveItems.reduce(
+        (sum, item) => sum + (Number(componentById.get(item.productId)?.price) || 0) * item.quantity,
+        0
+      );
+      if (!(effectivePrice > 0)) {
+        return NextResponse.json({ error: "Price must be greater than 0" }, { status: 400 });
+      }
+      if (effectivePrice > regularTotal) {
+        return NextResponse.json(
+          { error: `Combo price (GH₵${effectivePrice}) cannot exceed the regular component total (GH₵${regularTotal})` },
+          { status: 400 }
+        );
+      }
+      if (effectivePrice === regularTotal) {
+        console.warn(`[Combo] Price equals regular total (${regularTotal}); no saving.`);
+      }
+    }
 
     // Build update object from schema-declared fields only (no mass assignment).
     // Omit undefined so Mongoose defaults are not overridden.
-    const updateData: Record<string, unknown> = {};
+    const setData: Record<string, unknown> = {};
+    const unsetData: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(data)) {
       if (value !== undefined) {
-        updateData[key] = value;
+        setData[key] = value;
       }
+    }
+
+    // Explicitly clear combo fields when switching a combo off
+    if (existing.isCombo && willBeCombo === false) {
+      setData.comboItems = [];
+      unsetData.comboEndsAt = 1;
     }
 
     // If updating name, generate new slug
@@ -91,17 +235,27 @@ export async function PUT(
         );
       }
 
-      updateData.slug = slug;
+      setData.slug = slug;
     }
+
+    const updateOp: Record<string, unknown> = {};
+    if (Object.keys(setData).length > 0) updateOp.$set = setData;
+    if (Object.keys(unsetData).length > 0) updateOp.$unset = unsetData;
 
     const product = await Product.findByIdAndUpdate(
       params.id,
-      { $set: updateData },
+      updateOp,
       { new: true, runValidators: true }
     ).populate("category", "name");
 
     if (!product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    if (willBeCombo) {
+      revalidatePath("/");
+      revalidatePath("/shop");
+      revalidatePath(`/shop/${(product as any).slug}`);
     }
 
     return NextResponse.json({ success: true, product });
@@ -138,10 +292,33 @@ export async function DELETE(
 
     await connectDB();
 
-    const product = await Product.findByIdAndDelete(params.id);
+    const product = await Product.findById(params.id);
 
     if (!product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    // Refuse to delete a product that is a component of any combo
+    const usedInCombos = await Product.find({
+      isCombo: true,
+      "comboItems.productId": params.id,
+    }).select("name").lean();
+
+    if (usedInCombos.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Cannot delete "${product.name}": it is a component of ${usedInCombos.map((c) => c.name).join(", ")}`,
+        },
+        { status: 409 }
+      );
+    }
+
+    await Product.findByIdAndDelete(params.id);
+
+    if ((product as any).isCombo) {
+      revalidatePath("/");
+      revalidatePath("/shop");
+      revalidatePath(`/shop/${(product as any).slug}`);
     }
 
     return NextResponse.json({ success: true, message: "Product deleted successfully" });

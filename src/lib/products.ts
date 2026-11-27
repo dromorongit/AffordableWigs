@@ -24,6 +24,7 @@ export interface GetProductsQuery {
   featured?: boolean;
   bestSeller?: boolean;
   newArrival?: boolean;
+  combo?: boolean;
   limit?: number;
   page?: number;
 }
@@ -38,6 +39,174 @@ export interface ProductsResult {
 
 // Flag to track if DB is connected
 let isConnected = false;
+
+export interface ComboComponentSnapshot {
+  productId: string;
+  name: string;
+  slug: string;
+  mainImage: string;
+  price: number;
+  quantity: number;
+  stockQuantity: number;
+}
+
+export interface ComboMeta {
+  isCombo: boolean;
+  regularTotal: number;
+  savings: number;
+  availableQuantity: number;
+  comboEndsAt: Date | null;
+  components: ComboComponentSnapshot[];
+}
+
+const EMPTY_COMBO_META: ComboMeta = {
+  isCombo: false,
+  regularTotal: 0,
+  savings: 0,
+  availableQuantity: 0,
+  comboEndsAt: null,
+  components: [],
+};
+
+function computeComboMeta(product: any, compById: Map<string, any>): ComboMeta {
+  if (!product.isCombo) {
+    return EMPTY_COMBO_META;
+  }
+
+  const items = (product.comboItems || []) as { productId: any; quantity: number }[];
+  if (items.length === 0) {
+    return EMPTY_COMBO_META;
+  }
+
+  let regularTotal = 0;
+  let availableQuantity = Infinity;
+  const components: ComboComponentSnapshot[] = [];
+  let allActive = true;
+  let anyOutOfStock = false;
+
+  for (const item of items) {
+    const comp = compById.get(String(item.productId));
+    if (!comp) {
+      allActive = false;
+      continue;
+    }
+    const price = Number(comp.price);
+    const qty = Number(item.quantity);
+    regularTotal += price * qty;
+    const stock = Number(comp.stockQuantity);
+    const avail = Math.floor(stock / qty);
+    if (avail < availableQuantity) availableQuantity = avail;
+    if (stock <= 0) anyOutOfStock = true;
+    components.push({
+      productId: comp._id.toString(),
+      name: comp.name,
+      slug: comp.slug,
+      mainImage: comp.mainImage,
+      price,
+      quantity: qty,
+      stockQuantity: stock,
+    });
+  }
+
+  const comboPrice = Number(product.price);
+  const savings = Math.max(0, regularTotal - comboPrice);
+  const isAvailable = allActive && components.length === items.length && availableQuantity > 0 && !anyOutOfStock;
+
+  return {
+    isCombo: true,
+    regularTotal,
+    savings,
+    availableQuantity: isAvailable ? (availableQuantity === Infinity ? 0 : availableQuantity) : 0,
+    comboEndsAt: product.comboEndsAt || null,
+    components,
+  };
+}
+
+export async function attachComboMeta(products: any[]): Promise<any[]> {
+  const combos = products.filter((p) => p && p.isCombo);
+  if (combos.length === 0) {
+    return products;
+  }
+
+  const componentIds = Array.from(
+    new Set(combos.flatMap((p) => (p.comboItems || []).map((i: any) => i.productId)))
+  );
+  const components = await Product.find({ _id: { $in: componentIds } }).lean();
+  const compById = new Map(components.map((c: any) => [c._id.toString(), c]));
+
+  return products.map((p) => {
+    if (!p || !p.isCombo) return p;
+    return { ...p, ...computeComboMeta(p, compById) };
+  });
+}
+
+export async function resolveCombo(product: any): Promise<ComboMeta> {
+  if (!product?.isCombo) {
+    return EMPTY_COMBO_META;
+  }
+
+  const items = (product.comboItems || []) as { productId: any; quantity: number }[];
+  const componentIds = items.map((i) => i.productId);
+  const components = await Product.find({ _id: { $in: componentIds } }).lean();
+  const compById = new Map(components.map((c: any) => [c._id.toString(), c]));
+
+  return computeComboMeta(product, compById);
+}
+
+/**
+ * Resolve the set of product IDs that match a search term, including combos
+ * whose components match (name/tags). Returns ids ranked so that exact code
+ * matches come first: rank 0 = whole name token or whole tag matches the term
+ * (case-insensitive), rank 1 = substring match on name or tags, rank 2 = combo
+ * whose component matched. All regex input is escaped.
+ */
+export interface SearchMatch {
+  id: string;
+  rank: number;
+}
+
+export async function resolveSearchIds(search: string): Promise<{ ids: string[]; ranks: Map<string, number> }> {
+  const trimmed = search.trim();
+  if (!trimmed) {
+    return { ids: [], ranks: new Map() };
+  }
+
+  const escaped = escapeRegex(trimmed);
+  const searchLower = trimmed.toLowerCase();
+
+  // Direct matches on name or tags (substring, escaped).
+  const direct = await Product.find({
+    $or: [
+      { name: { $regex: escaped } },
+      { tags: { $regex: escaped } },
+    ],
+  }, { _id: 1, name: 1, tags: 1 }).lean();
+
+  const ranks = new Map<string, number>();
+  for (const m of direct) {
+    const id = m._id.toString();
+    const nameTokens = String(m.name).split(/\s+/).map((t) => t.toLowerCase());
+    const tagsLower = (m.tags || []).map((t) => String(t).toLowerCase());
+    const isExactCode = nameTokens.includes(searchLower) || tagsLower.includes(searchLower);
+    ranks.set(id, isExactCode ? 0 : 1);
+  }
+
+  // Combos whose component matches stay included, ranked after direct matches.
+  const comboMatches = await Product.find({
+    isCombo: true,
+    'comboItems.productId': { $in: Array.from(ranks.keys()) },
+  }, { _id: 1 }).lean();
+
+  for (const m of comboMatches) {
+    const id = m._id.toString();
+    if (!ranks.has(id)) {
+      ranks.set(id, 2);
+    }
+  }
+
+  const ids = Array.from(ranks.keys()).sort((a, b) => ranks.get(a)! - ranks.get(b)!);
+  return { ids, ranks };
+}
 
 async function ensureConnection() {
   if (!isConnected) {
@@ -106,6 +275,7 @@ export async function getProducts(query: GetProductsQuery = {}) {
       featured,
       bestSeller,
       newArrival,
+      combo,
       limit = 20,
       page = 1,
     } = query;
@@ -118,12 +288,14 @@ export async function getProducts(query: GetProductsQuery = {}) {
       filter.category = category;
     }
 
-    // Search filter (searches name and tags)
+    // Search filter (searches name and tags; exact code matches are ranked
+    // first; combos whose components match are also returned, ranked after
+    // direct matches).
+    let ranks: Map<string, number> | undefined;
     if (search) {
-      filter.$or = [
-        { name: { $regex: escapeRegex(search) } },
-        { tags: { $in: [escapeRegex(search)] } },
-      ];
+      const searchResult = await resolveSearchIds(search);
+      filter._id = { $in: searchResult.ids };
+      ranks = searchResult.ranks;
     }
 
     // Featured filter
@@ -141,10 +313,35 @@ export async function getProducts(query: GetProductsQuery = {}) {
       filter.isNewArrival = true;
     }
 
+    // Combo filter
+    if (combo) {
+      filter.isCombo = true;
+    }
+
     // Calculate pagination
     const skip = (page - 1) * limit;
 
-    // Execute query with sorting and pagination
+    if (ranks) {
+      // Search: apply exact-match-first ranking to the FULL matching set,
+      // then paginate. `ids` from resolveSearchIds is already rank-sorted,
+      // but MongoDB $in does not preserve order, so we fetch the full set,
+      // sort by rank in JS, and only then apply skip/limit. This guarantees
+      // an exact match lands on page 1 even when many substring matches exist.
+      const found = await Product.find(filter)
+        .populate("category", "name slug")
+        .lean()
+        .exec();
+
+      found.sort(
+        (a, b) =>
+          (ranks.get(a._id.toString()) ?? 99) -
+          (ranks.get(b._id.toString()) ?? 99),
+      );
+
+      return attachComboMeta(found.slice(skip, skip + limit));
+    }
+
+    // Execute query with sorting and pagination (no search)
     const products = await Product.find(filter)
       .populate("category", "name slug")
       .sort(sort)
@@ -153,7 +350,7 @@ export async function getProducts(query: GetProductsQuery = {}) {
       .lean()
       .exec();
 
-    return products;
+    return attachComboMeta(products);
   } catch (error) {
     console.error("Error fetching products:", error);
     return [];
@@ -168,7 +365,7 @@ export async function getProductsCount(query: Omit<GetProductsQuery, "page" | "l
     const connected = await ensureConnection();
     if (!connected) return 0;
 
-    const { category, search, featured, bestSeller, newArrival } = query;
+    const { category, search, featured, bestSeller, newArrival, combo } = query;
 
     const filter: Record<string, unknown> = { isActive: true };
 
@@ -177,10 +374,8 @@ export async function getProductsCount(query: Omit<GetProductsQuery, "page" | "l
     }
 
     if (search) {
-      filter.$or = [
-        { name: { $regex: escapeRegex(search) } },
-        { tags: { $in: [escapeRegex(search)] } },
-      ];
+      const { ids } = await resolveSearchIds(search);
+      filter._id = { $in: ids };
     }
 
     if (featured) {
@@ -193,6 +388,11 @@ export async function getProductsCount(query: Omit<GetProductsQuery, "page" | "l
 
     if (newArrival) {
       filter.isNewArrival = true;
+    }
+
+    // Combo filter
+    if (combo) {
+      filter.isCombo = true;
     }
 
     const count = await Product.countDocuments(filter).exec();
@@ -216,7 +416,8 @@ export async function getProductBySlug(slug: string) {
       .lean()
       .exec();
 
-    return product;
+    if (!product) return null;
+    return attachComboMeta([product]).then((res) => res[0]);
   } catch (error) {
     console.error("Error fetching product:", error);
     return null;

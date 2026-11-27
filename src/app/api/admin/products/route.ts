@@ -3,9 +3,10 @@ import { connectDB } from "@/lib/mongodb";
 import Product from "@/models/Product";
 import { getCurrentAdmin } from "@/lib/auth";
 import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
-import { validateInput, productSchema } from "@/lib/validation";
-import { escapeRegex } from "@/lib/utils";
+import { validateInput, productComboSchema } from "@/lib/validation";
+import { resolveSearchIds } from "@/lib/products";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
+import { revalidatePath } from "next/cache";
 
 // GET - List all products with optional filtering
 export async function GET(request: NextRequest) {
@@ -23,12 +24,24 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";
     const active = searchParams.get("active");
+    const isCombo = searchParams.get("isCombo");
 
     const query: any = {};
 
-    // Search by name
+    // Search by name or tags (product codes live in name and/or tags).
+    // Results are ranked exact-match-first across the full matching set
+    // (rank 0 = whole token/tag, rank 1 = substring, rank 2 = combo via
+    // component) before pagination, mirroring the storefront search.
+    let searchRanks: Map<string, number> | undefined;
     if (search) {
-      query.name = { $regex: escapeRegex(search) };
+      const { ids, ranks } = await resolveSearchIds(search);
+      query._id = { $in: ids };
+      searchRanks = ranks;
+    }
+
+    // Filter by combo status
+    if (isCombo !== null && isCombo !== "") {
+      query.isCombo = isCombo === "true";
     }
 
     // Filter by category
@@ -43,18 +56,71 @@ export async function GET(request: NextRequest) {
 
     const skip = (page - 1) * limit;
 
-    const [products, total] = await Promise.all([
-      Product.find(query)
+    // When searching, rank the full matching set (exact-match-first) before
+    // paginating; otherwise keep the existing createdAt sort + skip/limit.
+    let productsPromise: Promise<any[]>;
+    if (searchRanks) {
+      productsPromise = (async () => {
+        const found = await Product.find(query)
+          .populate("category", "name")
+          .lean()
+          .exec();
+        found.sort(
+          (a, b) =>
+            (searchRanks.get(String(a._id)) ?? 99) -
+            (searchRanks.get(String(b._id)) ?? 99),
+        );
+        return found.slice(skip, skip + limit);
+      })();
+    } else {
+      productsPromise = Product.find(query)
         .populate("category", "name")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .lean(),
+        .lean()
+        .exec();
+    }
+
+    const [products, total] = await Promise.all([
+      productsPromise,
       Product.countDocuments(query),
     ]);
 
+    // Combo usage: how many combos list each returned product as a component.
+    const usageRows = await (Product.aggregate([
+      { $match: { isCombo: true } },
+      { $unwind: "$comboItems" },
+      { $group: { _id: "$comboItems.productId", count: { $sum: 1 } } },
+    ] as any).exec()) as Array<{ _id: any; count: number }>;
+    const usageById = new Map(usageRows.map((u) => [String(u._id), u.count]));
+
+    // Component details for warnings on combos (inactive / out of stock components).
+    const componentIds = Array.from(
+      new Set(products.flatMap((p) => (p.comboItems || []).map((i: any) => String(i.productId))))
+    );
+    const components = await Product.find(
+      { _id: { $in: componentIds } },
+      "name isActive stockQuantity"
+    ).lean();
+    const compById = new Map(components.map((c) => [String(c._id), c]));
+
+    const productsWithMeta = products.map((p) => {
+      const usedIn = usageById.get(String(p._id)) || 0;
+      const issues: string[] = [];
+      if (p.isCombo) {
+        for (const item of (p.comboItems || [])) {
+          const comp = compById.get(String(item.productId));
+          if (!comp) continue;
+          if (!comp.isActive) issues.push(`${comp.name} is inactive`);
+          if (comp.stockQuantity === 0) issues.push(`${comp.name} is out of stock`);
+        }
+      }
+      return { ...p, usedInCombosCount: usedIn, componentIssues: issues };
+    });
+
     return NextResponse.json({
-      products,
+      products: productsWithMeta,
       pagination: {
         page,
         limit,
@@ -103,7 +169,7 @@ export async function POST(request: NextRequest) {
     const data = await request.json();
 
     // Validate input
-    const validation = validateInput(productSchema, data);
+    const validation = validateInput(productComboSchema, data);
     if (!validation.success) {
       return NextResponse.json(
         { error: validation.errors?.join(", ") || "Invalid input" },
@@ -126,11 +192,62 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Combo validation: components must exist, be active, not be combos;
+    // combo price must not exceed the regular component total.
+    if (validation.data!.isCombo) {
+      const comboItems = validation.data!.comboItems || [];
+      const componentIds = comboItems.map((i) => i.productId);
+      const components = await Product.find({ _id: { $in: componentIds } }).lean();
+      const componentById = new Map(components.map((c) => [c._id.toString(), c]));
+
+      for (const item of comboItems) {
+        const comp = componentById.get(item.productId);
+        if (!comp) {
+          return NextResponse.json(
+            { error: `Component product not found: ${item.productId}` },
+            { status: 400 }
+          );
+        }
+        if (!comp.isActive) {
+          return NextResponse.json(
+            { error: `Component is not active: ${comp.name}` },
+            { status: 400 }
+          );
+        }
+        if (comp.isCombo) {
+          return NextResponse.json(
+            { error: `Component cannot be a combo: ${comp.name}` },
+            { status: 400 }
+          );
+        }
+      }
+
+      const regularTotal = comboItems.reduce(
+        (sum, item) => sum + (Number(componentById.get(item.productId)?.price) || 0) * item.quantity,
+        0
+      );
+      if (Number(validation.data!.price) > regularTotal) {
+        return NextResponse.json(
+          { error: `Combo price (GH₵${validation.data!.price}) cannot exceed the regular component total (GH₵${regularTotal})` },
+          { status: 400 }
+        );
+      }
+      if (Number(validation.data!.price) === regularTotal) {
+        console.warn(`[Combo] Price equals regular total (${regularTotal}); no saving.`);
+      }
+    }
+
     // Create product
     const product = await Product.create({
       ...validation.data,
       slug,
     });
+
+    if (validation.data!.isCombo) {
+      revalidatePath("/");
+      revalidatePath("/shop");
+      revalidatePath(`/shop/${slug}`);
+    }
 
     return NextResponse.json({ success: true, product }, { status: 201 });
   } catch (error: any) {
