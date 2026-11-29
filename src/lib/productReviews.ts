@@ -1,6 +1,6 @@
 import { connectDB } from "@/lib/mongodb";
 import ProductReview, { IProductReview } from "@/models/ProductReview";
-import Order from "@/models/Order";
+import Order, { IOrder } from "@/models/Order";
 
 export interface ProductReviewStats {
   average: number;
@@ -224,12 +224,12 @@ export async function getReviewableItemsForUser(userId: string): Promise<Reviewa
     orderStatus: { $ne: "Cancelled" },
   })
     .sort({ createdAt: -1 })
-    .lean()
+    .lean<{ _id: any; items: Array<{ productId: string; slug: string; name: string; mainImage?: string }>; orderNumber: string; createdAt: Date }[]>()
     .exec();
 
   if (!orders || orders.length === 0) return [];
 
-  const orderIds = orders.map((o) => o._id.toString());
+  const orderIds = orders.map((o: { _id: any }) => o._id.toString());
   const reviews = await ProductReview.find({ userId, orderId: { $in: orderIds } })
     .lean()
     .exec();

@@ -1,3 +1,4 @@
+import mongoose, { Schema, Document, Model } from "mongoose";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/orderStatus";
 
 export interface IOrderItem {
