@@ -3,6 +3,7 @@
  */
 
 import { z, ZodError } from "zod";
+import { ORDER_STATUSES } from "@/lib/orderStatus";
 
 /**
  * Sanitize string input to prevent XSS and injection
@@ -168,7 +169,7 @@ export const stylingServiceSchema = z.object({
 
 // Admin order status update schema (orderStatus only)
 export const orderStatusSchema = z.object({
-  orderStatus: z.enum(["Paid", "Processing", "Ready for Delivery", "Delivered", "Cancelled"], {
+  orderStatus: z.enum(ORDER_STATUSES as [string, ...string[]], {
     required_error: "Order status is required",
     invalid_type_error: "Order status must be one of: Paid, Processing, Ready for Delivery, Delivered, Cancelled",
   }),

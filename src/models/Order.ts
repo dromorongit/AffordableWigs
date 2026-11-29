@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document, Model } from "mongoose";
+import { ORDER_STATUSES, type OrderStatus } from "@/lib/orderStatus";
 
 export interface IOrderItem {
   productId: string;
@@ -38,7 +38,7 @@ export interface IOrder extends Document {
   paymentReference?: string;
   paymentStatus: "pending" | "paid" | "failed" | "cancelled";
   paymentFlagged?: boolean;
-  orderStatus: "Processing" | "Paid" | "Shipped" | "Delivered" | "Cancelled";
+  orderStatus: OrderStatus;
   userId?: string;
   stockDeducted: boolean;
   stockDeductions: { productId: string; quantity: number }[];
@@ -221,7 +221,7 @@ const OrderSchema = new Schema<IOrder>(
     },
     orderStatus: {
       type: String,
-      enum: ["Processing", "Paid", "Shipped", "Delivered", "Cancelled"],
+       enum: [...ORDER_STATUSES],
       default: "Processing",
     },
     userId: {

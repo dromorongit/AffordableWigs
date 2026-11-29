@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { FiSearch, FiEye, FiX } from "react-icons/fi";
-import { BRAND } from "@/constants";
+import { useToast } from "@/components/ui";
+import { ORDER_STATUSES } from "@/lib/orderStatus";
 import Image from "next/image";
 
 interface OrderItem {
@@ -55,9 +56,8 @@ interface Order {
   createdAt: string;
 }
 
-const ORDER_STATUSES = ["Paid", "Processing", "Ready for Delivery", "Delivered", "Cancelled"];
-
 export default function AdminOrdersPage() {
+  const { showToast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -109,8 +109,16 @@ export default function AdminOrdersPage() {
       if (response.ok) {
         fetchOrders();
         setSelectedOrder(null);
+        showToast("success", "Order status updated");
       } else {
-        alert("Failed to update order status");
+        let message = "Failed to update order status";
+        try {
+          const data = await response.json();
+          if (data?.error) message = data.error;
+        } catch {}
+        if (response.status === 401) message = "Session expired, please log in again";
+        if (response.status === 403) message = "Request blocked: site URL mismatch";
+        showToast("error", message);
       }
     } catch (error) {
       console.error("Error updating order:", error);
