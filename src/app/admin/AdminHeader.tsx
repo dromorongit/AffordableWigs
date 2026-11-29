@@ -10,7 +10,7 @@ interface AdminHeaderProps {
 
 export default function AdminHeader({ adminName, onMenuClick }: AdminHeaderProps) {
   return (
-    <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 lg:px-6">
+    <header className="fixed top-0 left-0 right-0 z-40 lg:static h-16 min-h-[4rem] bg-white border-b border-gray-200 flex items-center justify-between px-4 lg:px-6 pt-[env(safe-area-inset-top)] lg:pt-0 w-full max-w-full">
       {/* Mobile menu button */}
       <button
         onClick={onMenuClick}
