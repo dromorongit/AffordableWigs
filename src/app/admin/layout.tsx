@@ -14,7 +14,7 @@ export default async function AdminLayout({
   const admin = await getCurrentAdmin();
   
   // If no auth cookie, let the client handle redirect to login
-  if (!hasAuthCookie || !admin) {
+  if (!hasAuthCookie) {
     return (
       <div className="min-h-screen bg-gray-50">
         {children}
