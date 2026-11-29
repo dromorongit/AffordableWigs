@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { FiSearch, FiEye, FiX } from "react-icons/fi";
 import { BRAND } from "@/constants";
 import { useToast } from "@/components/ui";
@@ -58,6 +59,7 @@ interface Order {
 }
 
 export default function AdminOrdersPage() {
+  const router = useRouter();
   const { showToast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,6 +84,12 @@ export default function AdminOrdersPage() {
       params.append("limit", "10");
 
       const response = await fetch(`/api/admin/orders?${params}`);
+      if (response.status === 401) {
+        showToast("error", "Session expired, please log in again");
+        router.push("/admin/login");
+        setLoading(false);
+        return;
+      }
       const data = await response.json();
       setOrders(data.orders || []);
       if (data.pagination) {
@@ -93,7 +101,7 @@ export default function AdminOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, flaggedFilter, stockIssueFilter, currentPage]);
+  }, [search, statusFilter, flaggedFilter, stockIssueFilter, currentPage, router, showToast]);
 
   useEffect(() => {
     fetchOrders();
@@ -117,9 +125,15 @@ export default function AdminOrdersPage() {
           const data = await response.json();
           if (data?.error) message = data.error;
         } catch {}
-        if (response.status === 401) message = "Session expired, please log in again";
-        if (response.status === 403) message = "Request blocked: site URL mismatch";
+        if (response.status === 401) {
+          message = "Session expired, please log in again";
+        } else if (response.status === 403) {
+          message = "Request blocked: site URL mismatch";
+        }
         showToast("error", message);
+        if (response.status === 401) {
+          router.push("/admin/login");
+        }
       }
     } catch (error) {
       console.error("Error updating order:", error);

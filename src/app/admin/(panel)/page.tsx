@@ -3,6 +3,7 @@ import Product from "@/models/Product";
 import Category from "@/models/Category";
 import Order from "@/models/Order";
 import ProductReview from "@/models/ProductReview";
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import Image from "next/image";
 import { FiShoppingBag, FiShoppingCart, FiTag, FiAlertCircle, FiAlertTriangle, FiXCircle, FiScissors, FiStar } from "react-icons/fi";
@@ -132,6 +133,7 @@ async function getDashboardStats(): Promise<DashboardStats> {
 }
 
 export default async function AdminDashboardPage() {
+  await requireAdmin();
   const stats = await getDashboardStats();
 
   return (

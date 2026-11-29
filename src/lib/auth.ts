@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { IAdmin } from "@/models";
 import Admin from "@/models/Admin";
 
@@ -8,7 +9,7 @@ import Admin from "@/models/Admin";
 // app runs with a single configured secret locally; in production
 // ADMIN_JWT_SECRET must be set explicitly so admin tokens cannot be forged
 // with the customer (JWT_SECRET) key.
-function getAdminJwtSecret(): string {
+export function getAdminJwtSecret(): string {
   const secret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
   if (process.env.NODE_ENV === "production" && !process.env.ADMIN_JWT_SECRET) {
     throw new Error("ADMIN_JWT_SECRET is required in production");
@@ -91,4 +92,12 @@ export function getTokenFromHeader(authHeader: string | null): string | null {
     return null;
   }
   return authHeader.substring(7);
+}
+
+export async function requireAdmin(): Promise<AdminPayload> {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    redirect("/admin/login");
+  }
+  return admin;
 }
