@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { FiSearch, FiEye, FiX } from "react-icons/fi";
+import { BRAND } from "@/constants";
 import { useToast } from "@/components/ui";
 import { ORDER_STATUSES } from "@/lib/orderStatus";
 import Image from "next/image";
