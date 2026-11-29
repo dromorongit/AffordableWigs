@@ -84,7 +84,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      orders: orders.map((order) => ({
+       orders: orders.map((order: any) => ({
         id: order._id,
         orderNumber: order.orderNumber,
         total: order.total,
