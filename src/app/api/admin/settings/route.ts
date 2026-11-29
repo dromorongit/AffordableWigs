@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { validateInput, settingsSchema } from "@/lib/validation";
+import { getCurrentAdmin } from "@/lib/auth";
 
 // GET: Retrieve maintenance mode setting
 export async function GET(request: NextRequest) {
   try {
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     await connectDB();
     
     // Get the maintenance mode setting (default to false if not set)
@@ -25,6 +31,11 @@ export async function GET(request: NextRequest) {
 // POST: Update maintenance mode setting
 export async function POST(request: NextRequest) {
   try {
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     await connectDB();
     
     const body = await request.json();

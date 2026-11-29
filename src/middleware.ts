@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import jwt from "jsonwebtoken";
-import { getAdminJwtSecret } from "@/lib/auth";
 
 const COOKIE_NAME = "admin_token";
 
@@ -44,15 +42,6 @@ function shouldExcludePath(pathname: string): boolean {
   }
 
   return false;
-}
-
-function verifyAdminToken(token: string): boolean {
-  try {
-    const decoded = jwt.verify(token, getAdminJwtSecret()) as { role?: string };
-    return decoded.role === "admin";
-  } catch {
-    return false;
-  }
 }
 
 function isAdminPath(pathname: string): boolean {
@@ -125,32 +114,26 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Admin area: every /admin route except /admin/login requires a valid
-  // admin_token. A missing, expired, or malformed token redirects to
-  // /admin/login; a present but invalid cookie is cleared so the admin is
-  // not stuck in a bad state. The server layout repeats this gate so no
-  // /admin page ever renders children bare.
+  // Admin area (Layer 1 - coarse presence gate). Every /admin route except
+  // /admin/login requires the admin_token cookie; an absent cookie redirects
+  // to /admin/login. Token validity is never checked at the edge - that is
+  // Layer 2's job (the server layout and every admin API route verify the
+  // token, including that the admin record still exists). /admin/login
+  // itself never redirects, so there is no redirect loop.
   if (isAdminPath(pathname)) {
     const token = request.cookies.get(COOKIE_NAME)?.value || null;
 
     if (pathname === "/admin/login") {
-      if (token && !verifyAdminToken(token)) {
-        const response = NextResponse.next();
-        response.cookies.delete({ name: COOKIE_NAME, path: "/" });
-        return response;
-      }
       return NextResponse.next();
     }
 
-    if (!token || !verifyAdminToken(token)) {
+    if (!token) {
       const url = request.nextUrl.clone();
       url.pathname = "/admin/login";
-      const response = NextResponse.redirect(url, 302);
-      if (token) {
-        response.cookies.delete({ name: COOKIE_NAME, path: "/" });
-      }
-      return response;
+      return NextResponse.redirect(url, 302);
     }
+
+    return NextResponse.next();
   }
 
   const isMaintenance = await getCachedMaintenanceStatus(request.nextUrl.origin);
