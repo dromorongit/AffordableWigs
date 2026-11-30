@@ -155,10 +155,15 @@ export async function resolveCombo(product: any): Promise<ComboMeta> {
 
 /**
  * Resolve the set of product IDs that match a search term, including combos
- * whose components match (name/tags). Returns ids ranked so that exact code
- * matches come first: rank 0 = whole name token or whole tag matches the term
- * (case-insensitive), rank 1 = substring match on name or tags, rank 2 = combo
- * whose component matched. All regex input is escaped.
+ * whose components match (name, tags or code). Results are ranked so that the
+ * strongest code matches come first:
+ *  rank 0 = exact code match (case-insensitive equality on the stored uppercase
+ *           code),
+ *  rank 1 = code prefix match (case-insensitive),
+ *  rank 2 = exact whole-token name or tag match,
+ *  rank 3 = substring match on name or tags,
+ *  rank 4 = combo whose component matched above.
+ * All regex input is escaped. A product keeps its best (lowest) rank.
  */
 export interface SearchMatch {
   id: string;
@@ -171,27 +176,51 @@ export async function resolveSearchIds(search: string): Promise<{ ids: string[];
     return { ids: [], ranks: new Map() };
   }
 
-  const escaped = escapeRegex(trimmed);
+  const escapedSource = escapeRegex(trimmed).source;
   const searchLower = trimmed.toLowerCase();
+  const searchUpper = trimmed.toUpperCase();
 
-  // Direct matches on name or tags (substring, escaped).
+  const ranks = new Map<string, number>();
+
+  // Rank 0: exact code match — exact equality on the uppercased input, since
+  // codes are stored UPPERCASE. Not a regex.
+  const exactCode = await Product.findOne({ code: searchUpper }, { _id: 1 }).lean();
+  if (exactCode) {
+    ranks.set(exactCode._id.toString(), 0);
+  }
+
+  // Rank 1: code prefix (case-insensitive), excluding an exact code match.
+  const codePrefix: any = {
+    code: { $regex: `^${escapedSource}`, $options: "i" },
+  };
+  if (exactCode) {
+    codePrefix._id = { $ne: exactCode._id };
+  }
+  const codePrefixMatches = await Product.find(codePrefix, { _id: 1 }).lean();
+  for (const m of codePrefixMatches) {
+    ranks.set(m._id.toString(), 1);
+  }
+
+  // Rank 2: whole-token name or tag match; rank 3: substring match on name/tags.
   const direct = await Product.find({
     $or: [
-      { name: { $regex: escaped } },
-      { tags: { $regex: escaped } },
+      { name: { $regex: escapedSource, $options: "i" } },
+      { tags: { $regex: escapedSource, $options: "i" } },
     ],
   }, { _id: 1, name: 1, tags: 1 }).lean();
 
-  const ranks = new Map<string, number>();
   for (const m of direct) {
     const id = m._id.toString();
+    if (ranks.has(id)) {
+      continue;
+    }
     const nameTokens = String(m.name).split(/\s+/).map((t) => t.toLowerCase());
     const tagsLower = (m.tags || []).map((t) => String(t).toLowerCase());
-    const isExactCode = nameTokens.includes(searchLower) || tagsLower.includes(searchLower);
-    ranks.set(id, isExactCode ? 0 : 1);
+    const isExactToken = nameTokens.includes(searchLower) || tagsLower.includes(searchLower);
+    ranks.set(id, isExactToken ? 2 : 3);
   }
 
-  // Combos whose component matches stay included, ranked after direct matches.
+  // Rank 4: combos whose component matched above (code, name or tag).
   const comboMatches = await Product.find({
     isCombo: true,
     'comboItems.productId': { $in: Array.from(ranks.keys()) },
@@ -200,7 +229,7 @@ export async function resolveSearchIds(search: string): Promise<{ ids: string[];
   for (const m of comboMatches) {
     const id = m._id.toString();
     if (!ranks.has(id)) {
-      ranks.set(id, 2);
+      ranks.set(id, 4);
     }
   }
 
@@ -288,9 +317,9 @@ export async function getProducts(query: GetProductsQuery = {}) {
       filter.category = category;
     }
 
-    // Search filter (searches name and tags; exact code matches are ranked
-    // first; combos whose components match are also returned, ranked after
-    // direct matches).
+    // Search filter (searches name, tags and product code; exact code matches
+    // are ranked first; combos whose components match are also returned, ranked
+    // last).
     let ranks: Map<string, number> | undefined;
     if (search) {
       const searchResult = await resolveSearchIds(search);

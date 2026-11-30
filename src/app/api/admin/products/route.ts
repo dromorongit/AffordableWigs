@@ -28,10 +28,10 @@ export async function GET(request: NextRequest) {
 
     const query: any = {};
 
-    // Search by name or tags (product codes live in name and/or tags).
-    // Results are ranked exact-match-first across the full matching set
-    // (rank 0 = whole token/tag, rank 1 = substring, rank 2 = combo via
-    // component) before pagination, mirroring the storefront search.
+    // Search by name, tags or product code. Results are ranked exact-match-first
+    // across the full matching set (rank 0 = whole token/tag, rank 1 = substring,
+    // rank 2 = combo via component) before pagination, mirroring the storefront
+    // search.
     let searchRanks: Map<string, number> | undefined;
     if (search) {
       const { ids, ranks } = await resolveSearchIds(search);
@@ -192,6 +192,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Normalise an explicitly-sent code: trim, uppercase, empty clears.
+    const rawCode = data.code;
+    const code = rawCode !== undefined ? (String(rawCode).trim() ? String(rawCode).trim().toUpperCase() : undefined) : undefined;
+
+    // Code must be unique across all products (case-insensitive via
+    // normalisation to uppercase).
+    if (code) {
+      const existingCodeProduct = await Product.findOne({ code }).select("name").lean();
+      if (existingCodeProduct) {
+        return NextResponse.json(
+          { error: `Code ${code} is already used by ${existingCodeProduct.name}` },
+          { status: 409 }
+        );
+      }
+    }
+
     // Combo validation: components must exist, be active, not be combos;
     // combo price must not exceed the regular component total.
     if (validation.data!.isCombo) {
@@ -238,21 +254,32 @@ export async function POST(request: NextRequest) {
     }
 
     // Create product
-    const product = await Product.create({
-      ...validation.data,
-      slug,
-    });
-
-    if (validation.data!.isCombo) {
-      revalidatePath("/");
-      revalidatePath("/shop");
-      revalidatePath(`/shop/${slug}`);
+    const createData: Record<string, unknown> = { ...validation.data, slug };
+    if (code !== undefined) {
+      createData.code = code;
     }
+    const product = await Product.create(createData);
+
+    revalidatePath("/");
+    revalidatePath("/shop");
+    revalidatePath(`/shop/${slug}`);
 
     return NextResponse.json({ success: true, product }, { status: 201 });
   } catch (error: any) {
     console.error("Error creating product:", error);
-    
+
+    if (error.code === 11000) {
+      const dupCode = error.keyValue?.code;
+      return NextResponse.json(
+        {
+          error: dupCode
+            ? `Code ${dupCode} is already used by another product`
+            : "A product with this code already exists",
+        },
+        { status: 409 }
+      );
+    }
+
     if (error.name === "ValidationError") {
       const messages = Object.values(error.errors).map((e: any) => e.message);
       return NextResponse.json(

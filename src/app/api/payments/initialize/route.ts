@@ -228,6 +228,7 @@ export async function POST(request: NextRequest) {
       orderItems.push({
         productId: item.product._id,
         name: product.name, // DB-derived snapshot
+        code: product.code,
         slug: product.slug,
         price: unitPrice, // DB-derived snapshot
         quantity,

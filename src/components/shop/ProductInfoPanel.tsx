@@ -58,6 +58,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
 
   const {
     name,
+    code,
     price,
     compareAtPrice,
     category,
@@ -158,6 +159,7 @@ export function ProductInfoPanel({ product, reviewStats }: ProductInfoPanelProps
       <h1 className="font-heading text-3xl md:text-4xl text-text-primary">
         {name}
       </h1>
+      {code && <p className="text-xs text-text-light">Code: {code}</p>}
 
       {/* Customer rating */}
       {reviewStats && reviewStats.count > 0 && (

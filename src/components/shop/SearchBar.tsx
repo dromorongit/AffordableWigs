@@ -35,7 +35,7 @@ export function SearchBar() {
           type="text"
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
-          placeholder="Search products..."
+          placeholder="Search by name or code (e.g. C5)"
           className="w-full px-4 py-3 pl-12 text-sm bg-background border border-neutral-nude rounded-premium-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
         />
         <button

@@ -17,6 +17,7 @@ export interface ICategoryPopulated {
 export interface IProductPopulated {
   _id: Types.ObjectId;
   name: string;
+  code?: string;
   slug: string;
   category: ICategoryPopulated;
   shortDescription?: string;

@@ -71,6 +71,24 @@ export async function PUT(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
+    // Normalise an explicitly-sent code: trim, uppercase, empty clears.
+    const rawCode = body.code;
+    const newCode =
+      rawCode !== undefined ? (String(rawCode).trim() ? String(rawCode).trim().toUpperCase() : undefined) : undefined;
+    const existingCode = (existing as any).code ? String((existing as any).code).toUpperCase() : undefined;
+    // Only run the uniqueness check when the code actually changes.
+    const codeChanged = rawCode !== undefined && newCode !== existingCode;
+
+    if (codeChanged && newCode) {
+      const conflicting = await Product.findOne({ code: newCode, _id: { $ne: params.id } }).select("name").lean();
+      if (conflicting) {
+        return NextResponse.json(
+          { error: `Code ${newCode} is already used by ${conflicting.name}` },
+          { status: 409 }
+        );
+      }
+    }
+
     // Determine effective combo state after update
     const willBeCombo = data.isCombo !== undefined ? data.isCombo : existing.isCombo;
     const effectiveItems = (data.comboItems !== undefined ? data.comboItems : (existing.comboItems || [])) as { productId: string; quantity: number }[];
@@ -200,12 +218,20 @@ export async function PUT(
     }
 
     // Build update object from schema-declared fields only (no mass assignment).
-    // Omit undefined so Mongoose defaults are not overridden.
+    // Omit undefined so Mongoose defaults are not overridden. `code` is handled
+    // explicitly below so an explicitly-empty code clears the field.
     const setData: Record<string, unknown> = {};
     const unsetData: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(data)) {
-      if (value !== undefined) {
-        setData[key] = value;
+      if (key === "code" || value === undefined) continue;
+      setData[key] = value;
+    }
+
+    if (rawCode !== undefined) {
+      if (newCode) {
+        setData.code = newCode;
+      } else {
+        unsetData.code = 1;
       }
     }
 
@@ -252,15 +278,25 @@ export async function PUT(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    if (willBeCombo) {
-      revalidatePath("/");
-      revalidatePath("/shop");
-      revalidatePath(`/shop/${(product as any).slug}`);
-    }
+    revalidatePath("/");
+    revalidatePath("/shop");
+    revalidatePath(`/shop/${(product as any).slug}`);
 
     return NextResponse.json({ success: true, product });
   } catch (error: any) {
     console.error("Error updating product:", error);
+
+    if (error.code === 11000) {
+      const dupCode = error.keyValue?.code;
+      return NextResponse.json(
+        {
+          error: dupCode
+            ? `Code ${dupCode} is already used by another product`
+            : "A product with this code already exists",
+        },
+        { status: 409 }
+      );
+    }
 
     if (error.name === "ValidationError") {
       const messages = Object.values(error.errors).map((e: any) => e.message);
@@ -315,11 +351,9 @@ export async function DELETE(
 
     await Product.findByIdAndDelete(params.id);
 
-    if ((product as any).isCombo) {
-      revalidatePath("/");
-      revalidatePath("/shop");
-      revalidatePath(`/shop/${(product as any).slug}`);
-    }
+    revalidatePath("/");
+    revalidatePath("/shop");
+    revalidatePath(`/shop/${(product as any).slug}`);
 
     return NextResponse.json({ success: true, message: "Product deleted successfully" });
   } catch (error) {

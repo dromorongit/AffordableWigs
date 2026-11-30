@@ -16,7 +16,25 @@ import { NextResponse } from "next/server";
 export function getSiteOrigin(): string | null {
   const raw = process.env.NEXT_PUBLIC_SITE_URL;
   if (!raw) return null;
-  return raw.replace(/\/+$/, "");
+  return normalizeOrigin(raw);
+}
+
+// Normalize an origin so the comparison tolerates a trailing slash and
+// www versus non-www for the same domain only. Other hosts (and http vs
+// https, and port differences) are never treated as equal.
+function normalizeOrigin(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    let hostname = parsed.hostname.toLowerCase();
+    if (hostname.startsWith("www.")) {
+      hostname = hostname.slice(4);
+    }
+    const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    const port = parsed.port ? ":" + parsed.port : "";
+    return `${parsed.protocol}//${hostname}${port}${pathname}`;
+  } catch {
+    return null;
+  }
 }
 
 function isLocalhostOrigin(origin: string): boolean {
@@ -39,9 +57,10 @@ export function cookieAuthOriginGuard(request: Request): NextResponse | null {
 
   const expected = getSiteOrigin();
   const isDev = process.env.NODE_ENV === "development";
+  const normalizedOrigin = normalizeOrigin(origin);
 
   const allowed =
-    (expected !== null && origin === expected) ||
+    (expected !== null && normalizedOrigin !== null && expected === normalizedOrigin) ||
     (isDev && isLocalhostOrigin(origin));
 
   if (!allowed) {

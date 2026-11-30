@@ -2,6 +2,7 @@ import mongoose, { Schema, Document, Model, Types } from "mongoose";
 
 export interface IProduct extends Document {
   name: string;
+  code?: string;
   slug: string;
   category: Types.ObjectId;
   shortDescription?: string;
@@ -37,6 +38,19 @@ const ProductSchema = new Schema<IProduct>(
       required: [true, "Product name is required"],
       trim: true,
       maxlength: [200, "Product name cannot exceed 200 characters"],
+    },
+    // Optional customer-facing product code. Stored UPPERCASE, unique across
+    // all products (sparse index: products without a code do not conflict).
+    code: {
+      type: String,
+      trim: true,
+      maxlength: [20, "Product code cannot exceed 20 characters"],
+      set: (v: string | undefined): string | undefined => {
+        if (v === undefined || v === null) return undefined;
+        const trimmed = String(v).trim();
+        if (!trimmed) return undefined;
+        return trimmed.toUpperCase();
+      },
     },
     slug: {
       type: String,
@@ -166,6 +180,7 @@ ProductSchema.index({ isCombo: 1 });
 ProductSchema.index({ price: 1 });
 ProductSchema.index({ createdAt: -1 });
 ProductSchema.index({ name: "text", tags: "text" });
+ProductSchema.index({ code: 1 }, { unique: true, sparse: true, collation: { locale: "en", strength: 2 } });
 
 // Safely create the model - check if mongoose is properly initialized
 const Product: Model<IProduct> =

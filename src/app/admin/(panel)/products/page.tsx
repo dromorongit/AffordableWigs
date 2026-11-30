@@ -10,6 +10,7 @@ import { getStockStatus, getStockLabel, getStockBadgeClass, LOW_STOCK_THRESHOLD 
 
 interface Product {
   _id: string;
+  code?: string;
   name: string;
   slug: string;
   category: { _id: string; name: string } | string;
@@ -73,6 +74,7 @@ export default function AdminProductsPage() {
     comboEndsAt: "",
     comboRegularTotal: 0,
     comboSavings: 0,
+    code: "",
   });
 
   const fetchProducts = useCallback(async () => {
@@ -202,6 +204,7 @@ export default function AdminProductsPage() {
       stockQuantity: formData.isCombo ? 0 : parseInt(formData.stockQuantity || "0"),
       images: formData.images || [],
       isCombo: formData.isCombo,
+      code: formData.code,
       comboItems: formData.isCombo
         ? formData.comboItems.map((i) => ({ productId: i.productId, quantity: i.quantity }))
         : undefined,
@@ -233,8 +236,15 @@ export default function AdminProductsPage() {
         showToast("success", editingProduct ? "Product updated successfully" : "Product created successfully");
       } else {
         const data = await response.json();
-        setFormErrors({ submit: data.error || "Failed to save product" });
-        showToast("error", data.error || "Failed to save product");
+        const message = data.error || "Failed to save product";
+        // Attribute code-uniqueness conflicts to the code field so they show
+        // directly under the Product code input.
+        if (response.status === 409 && /code/i.test(message)) {
+          setFormErrors({ code: message });
+        } else {
+          setFormErrors({ submit: message });
+        }
+        showToast("error", message);
       }
     } catch (error) {
       console.error("Error saving product:", error);
@@ -317,6 +327,7 @@ export default function AdminProductsPage() {
       isNewArrival: product.isNewArrival,
       isActive: product.isActive,
       isCombo: product.isCombo,
+      code: product.code || "",
       comboItems: (product.comboItems || []).map((i: any) => ({
         productId: i.productId.toString(),
         name: i.name || "",
@@ -350,6 +361,7 @@ export default function AdminProductsPage() {
       comboEndsAt: "",
       comboRegularTotal: 0,
       comboSavings: 0,
+      code: "",
     });
     setFormErrors({});
   };
@@ -378,11 +390,11 @@ export default function AdminProductsPage() {
       {/* Filters */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-6">
         <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1 relative">
+              <div className="flex-1 relative">
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
             <input
               type="text"
-              placeholder="Search products..."
+              placeholder="Search by name or code"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500"
@@ -424,6 +436,7 @@ export default function AdminProductsPage() {
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Product</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Code</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Price</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Stock</th>
@@ -474,6 +487,13 @@ export default function AdminProductsPage() {
                             <p className="text-xs text-gray-500">{product.slug}</p>
                           </div>
                         </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        {product.code ? (
+                          <span className="text-xs font-mono text-text-primary">{product.code}</span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
                         {typeof product.category === "object" && product.category !== null
@@ -650,6 +670,37 @@ export default function AdminProductsPage() {
                   <p className="mt-1 text-sm text-red-600 flex items-center gap-1">
                     <FiAlertCircle className="w-4 h-4" />
                     {formErrors.name}
+                  </p>
+                )}
+              </div>
+
+              {/* Product Code */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Product Code
+                </label>
+                <input
+                  type="text"
+                  value={formData.code}
+                  onChange={(e) => {
+                    setFormData({ ...formData, code: e.target.value.toUpperCase() });
+                    if (formErrors.code) {
+                      const { code: _, ...rest } = formErrors;
+                      setFormErrors(rest);
+                    }
+                  }}
+                  placeholder="C5"
+                  className={`w-full px-4 py-2 border rounded-lg focus:ring-burgundy-500 focus:border-burgundy-500 ${
+                    formErrors.code ? "border-red-300" : "border-gray-300"
+                  }`}
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Customers can search by this code. Must be unique.
+                </p>
+                {formErrors.code && (
+                  <p className="mt-1 text-sm text-red-600 flex items-center gap-1">
+                    <FiAlertCircle className="w-4 h-4" />
+                    {formErrors.code}
                   </p>
                 )}
               </div>

@@ -11,6 +11,7 @@ import Image from "next/image";
 interface OrderItem {
   productId: string;
   name: string;
+  code?: string;
   price: number;
   quantity: number;
   mainImage?: string;
@@ -128,7 +129,7 @@ export default function AdminOrdersPage() {
         if (response.status === 401) {
           message = "Session expired, please log in again";
         } else if (response.status === 403) {
-          message = "Request blocked: site URL mismatch";
+          message = "Request blocked: site URL mismatch, check NEXT_PUBLIC_SITE_URL";
         }
         showToast("error", message);
         if (response.status === 401) {
@@ -146,6 +147,8 @@ export default function AdminOrdersPage() {
         return "bg-blue-100 text-blue-800";
       case "Processing":
         return "bg-yellow-100 text-yellow-800";
+      case "Shipped":
+        return "bg-indigo-100 text-indigo-800";
       case "Ready for Delivery":
         return "bg-purple-100 text-purple-800";
       case "Delivered":
@@ -275,7 +278,14 @@ export default function AdminOrdersPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
-                        {order.items?.length || 0} item(s)
+                        {(order.items || []).map((item, index) => (
+                          <div key={index} className="text-xs">
+                            {item.name}{item.code ? ` (Code: ${item.code})` : ""}
+                          </div>
+                        ))}
+                        {!order.items || order.items.length === 0 ? (
+                          <span className="text-gray-400">—</span>
+                        ) : null}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
                         {stylingCount > 0 ? (

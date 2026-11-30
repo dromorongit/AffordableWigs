@@ -11,6 +11,7 @@ import { FiStar } from "react-icons/fi";
 interface OrderDetailItem {
   productId: string;
   name: string;
+  code?: string;
   slug: string;
   price: number;
   quantity: number;
@@ -383,7 +384,13 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
                       )}
                     </div>
                     <div className="flex-1">
-                      <p className="font-medium text-text-primary line-clamp-1">{item.name}</p>
+                      <p className="font-medium text-text-primary line-clamp-1">
+                        {item.name}{item.code && (
+                          <span className="ml-2 text-xs text-text-light">
+                            Code: {item.code}
+                          </span>
+                        )}
+                      </p>
                       <p className="text-sm text-text-light">Qty: {item.quantity}</p>
                       {item.stylingType !== "none" && (
                         <>

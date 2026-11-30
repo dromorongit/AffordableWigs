@@ -5,6 +5,7 @@ export interface IOrderItem {
   productId: string;
   name: string;
   slug: string;
+  code?: string;
   price: number;
   quantity: number;
   mainImage?: string;
@@ -59,6 +60,10 @@ const OrderItemSchema = new Schema<IOrderItem>(
     name: {
       type: String,
       required: true,
+    },
+    code: {
+      type: String,
+      trim: true,
     },
     slug: {
       type: String,

@@ -16,6 +16,7 @@ import {
 
 interface Product {
   _id: { toString(): string } | string;
+  code?: string;
   name: string;
   slug: string;
   price: number;
@@ -182,6 +183,9 @@ export function ProductCard({ product, reviewStats }: ProductCardProps) {
           <p className="text-xs text-neutral-taupe mb-1">
             {category?.name || "Uncategorized"}
           </p>
+          {product.code && (
+            <p className="text-xs text-text-light mb-1">Code: {product.code}</p>
+          )}
           <h3 className="font-heading text-base text-text-primary group-hover:text-primary transition-colors line-clamp-2">
             {name}
           </h3>

@@ -66,6 +66,11 @@ export const productSchema = z.object({
     .min(1, "Product name is required")
     .max(200, "Product name cannot exceed 200 characters")
     .transform(sanitizeString),
+  code: z.string()
+    .trim()
+    .max(20, "Product code cannot exceed 20 characters")
+    .regex(/^[A-Za-z0-9_-]+$/, "Product code may only contain letters, digits, hyphens and underscores")
+    .optional(),
   category: z.string().min(1, "Category is required"),
   price: z.number()
     .positive("Price must be a positive number")
@@ -171,7 +176,7 @@ export const stylingServiceSchema = z.object({
 export const orderStatusSchema = z.object({
   orderStatus: z.enum(ORDER_STATUSES as unknown as [string, ...string[]], {
     required_error: "Order status is required",
-    invalid_type_error: "Order status must be one of: Paid, Processing, Ready for Delivery, Delivered, Cancelled",
+    invalid_type_error: "Order status must be one of: Processing, Paid, Ready for Delivery, Shipped, Delivered, Cancelled",
   }),
 });
 
