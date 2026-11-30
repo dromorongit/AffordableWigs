@@ -10,6 +10,11 @@ import {
 // Demo mode flag - no database configured
 const DEMO_MODE = process.env.DEMO_MODE === "true" || !process.env.MONGODB_URI;
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const noStore = { headers: { "Cache-Control": "no-store" } };
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
@@ -18,22 +23,28 @@ export async function GET(
     const { slug } = await params;
 
     if (DEMO_MODE) {
-      return NextResponse.json({
-        success: true,
-        reviews: [],
-        stats: { average: 0, count: 0 },
-        breakdown: [],
-        page: 1,
-        totalPages: 0,
-        total: 0,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          reviews: [],
+          stats: { average: 0, count: 0 },
+          breakdown: [],
+          page: 1,
+          totalPages: 0,
+          total: 0,
+        },
+        { status: 200, ...noStore }
+      );
     }
 
     await connectDB();
 
     const product = await Product.findOne({ slug }).lean();
     if (!product) {
-      return NextResponse.json({ message: "Product not found" }, { status: 404 });
+      return NextResponse.json(
+        { message: "Product not found" },
+        { status: 404, ...noStore }
+      );
     }
 
     const productId = product._id.toString();
@@ -48,17 +59,20 @@ export async function GET(
       getReviewRatingBreakdown(productId),
     ]);
 
-    return NextResponse.json({
-      success: true,
-      reviews: reviewsResult.reviews,
-      stats,
-      breakdown,
-      page: reviewsResult.page,
-      totalPages: reviewsResult.totalPages,
-      total: reviewsResult.total,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        reviews: reviewsResult.reviews,
+        stats,
+        breakdown,
+        page: reviewsResult.page,
+        totalPages: reviewsResult.totalPages,
+        total: reviewsResult.total,
+      },
+      { status: 200, ...noStore }
+    );
   } catch (error: any) {
     console.error("[Get Product Reviews] Error:", error);
-    return NextResponse.json({ message: "Failed to load reviews" }, { status: 500 });
+    return NextResponse.json({ message: "Failed to load reviews" }, { status: 500, ...noStore });
   }
 }

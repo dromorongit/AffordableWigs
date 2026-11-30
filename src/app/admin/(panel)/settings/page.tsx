@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 export default function AdminSettingsPage() {
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   // Fetch maintenance mode setting on component mount
@@ -28,6 +29,7 @@ export default function AdminSettingsPage() {
 
   const handleToggleMaintenanceMode = async () => {
     setLoading(true);
+    setError(null);
     try {
       const response = await fetch("/api/admin/settings", {
         method: "POST",
@@ -45,6 +47,7 @@ export default function AdminSettingsPage() {
       setMaintenanceMode(data.maintenanceMode);
     } catch (error) {
       console.error("Error updating maintenance mode:", error);
+      setError("Failed to update maintenance mode. Please try again.");
       // Revert the toggle on error
       setMaintenanceMode(!maintenanceMode);
     } finally {
@@ -174,6 +177,9 @@ export default function AdminSettingsPage() {
                 </span>
               )}
             </div>
+            {error && (
+              <p className="text-xs text-red-600 mt-1">{error}</p>
+            )}
           </div>
         </div>
       </div>

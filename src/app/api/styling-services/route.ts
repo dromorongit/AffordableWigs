@@ -5,6 +5,9 @@ import StylingService from "@/models/StylingService";
 
 const BUILD_ID = process.env.BUILD_ID || "unknown-build";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
@@ -61,7 +64,11 @@ export async function GET(request: NextRequest) {
       }
     };
 
-    return NextResponse.json(response);
+    return NextResponse.json(response, {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    });
   } catch (error) {
     console.error("Error fetching styling services:", error);
     return NextResponse.json(
@@ -83,7 +90,7 @@ export async function GET(request: NextRequest) {
           })(),
         }
       },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

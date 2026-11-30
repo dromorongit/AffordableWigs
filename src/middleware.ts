@@ -48,50 +48,33 @@ function isAdminPath(pathname: string): boolean {
   return pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
-// Cache the maintenance-mode check at the middleware level.
-// Without this, every single page view triggered a real outbound HTTP
-// round-trip (through Railway's proxy) back into this same app just to
-// read a boolean that almost never changes - doubling request volume
-// and network egress for zero benefit.
-interface MaintenanceCache {
-  value: boolean;
-  timestamp: number;
-  pending: Promise<boolean> | null;
-}
+// Maintenance-mode status is fetched live on every request (no in-memory
+// cache) so a toggle in admin settings takes effect within seconds, never
+// minutes. A failing or slow status check fails open: the site stays up.
+const MAINTENANCE_STATUS_TIMEOUT_MS = 3000;
 
-const MAINTENANCE_CACHE_TTL = 30000; // 30s - matches the API route's own cache
-const maintenanceCache: MaintenanceCache = { value: false, timestamp: 0, pending: null };
-
-async function getCachedMaintenanceStatus(origin: string): Promise<boolean> {
-  const now = Date.now();
-
-  if (now - maintenanceCache.timestamp < MAINTENANCE_CACHE_TTL) {
-    return maintenanceCache.value;
-  }
-
-  // Avoid stampeding requests all firing their own fetch while one is already in flight
-  if (maintenanceCache.pending) {
-    return maintenanceCache.pending;
-  }
-
-  maintenanceCache.pending = (async () => {
-    try {
-      const response = await fetch(`${origin}/api/maintenance-status`);
-      const data = response.ok ? await response.json() : { maintenance: false };
-      maintenanceCache.value = Boolean(data.maintenance);
-      maintenanceCache.timestamp = Date.now();
-      return maintenanceCache.value;
-    } catch (error) {
-      console.error("Failed to check maintenance mode:", error);
-      // Keep serving the last known value rather than hammering the network on every failure
-      maintenanceCache.timestamp = Date.now();
-      return maintenanceCache.value;
-    } finally {
-      maintenanceCache.pending = null;
+async function getMaintenanceStatus(origin: string): Promise<boolean> {
+  let controller: AbortController | null = null;
+  try {
+    controller = new AbortController();
+    const timeoutId = setTimeout(() => controller?.abort(), MAINTENANCE_STATUS_TIMEOUT_MS);
+    const response = await fetch(`${origin}/api/maintenance-status`, {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    if (!response.ok) {
+      return false;
     }
-  })();
-
-  return maintenanceCache.pending;
+    const data = await response.json();
+    return Boolean(data.maintenance);
+  } catch (error) {
+    // Fail open: if we cannot confirm maintenance mode, keep the site up.
+    console.error("Failed to check maintenance mode:", error);
+    return false;
+  } finally {
+    controller?.abort();
+  }
 }
 
 export async function middleware(request: NextRequest) {
@@ -136,7 +119,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const isMaintenance = await getCachedMaintenanceStatus(request.nextUrl.origin);
+  const isMaintenance = await getMaintenanceStatus(request.nextUrl.origin);
   if (isMaintenance) {
     const url = request.nextUrl.clone();
     url.pathname = "/maintenance";
