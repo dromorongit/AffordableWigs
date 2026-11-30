@@ -4,7 +4,7 @@ import Product from "@/models/Product";
 import { getCurrentAdmin } from "@/lib/auth";
 import { rateLimit, RATE_LIMITS, getClientIP } from "@/lib/rateLimit";
 import { validateInput, productComboSchema } from "@/lib/validation";
-import { resolveSearchIds } from "@/lib/products";
+import { resolveSearchIds, resolveCategoryId } from "@/lib/products";
 import { cookieAuthOriginGuard } from "@/lib/originCheck";
 import { revalidatePath } from "next/cache";
 
@@ -44,9 +44,15 @@ export async function GET(request: NextRequest) {
       query.isCombo = isCombo === "true";
     }
 
-    // Filter by category
+    // Filter by category (accepts a slug or an ObjectId)
     if (category) {
-      query.category = category;
+      const resolvedCategory = await resolveCategoryId(category);
+      if (resolvedCategory === null) {
+        // Unknown category: no products match.
+        query.category = { $in: [] };
+      } else {
+        query.category = resolvedCategory;
+      }
     }
 
     // Filter by active status

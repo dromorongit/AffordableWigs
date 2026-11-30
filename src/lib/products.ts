@@ -290,6 +290,37 @@ export async function getCategoryBySlug(slug: string) {
 }
 
 /**
+ * Resolve a category filter value to a product category _id string.
+ *
+ * The value may be a Category slug or a valid 24-character hex ObjectId. A
+ * hex ObjectId is used as-is; otherwise Category is looked up by slug and its
+ * _id is returned. Returns null when nothing matches so callers can return an
+ * empty result instead of throwing a CastError.
+ */
+export async function resolveCategoryId(category: string): Promise<string | null> {
+  if (!category) {
+    return null;
+  }
+  if (/^[0-9a-fA-F]{24}$/.test(category)) {
+    return category;
+  }
+  const connected = await ensureConnection();
+  if (!connected) {
+    return null;
+  }
+  try {
+    const found = await Category.findOne({ slug: category, isActive: true })
+      .select("_id")
+      .lean()
+      .exec();
+    return found ? found._id.toString() : null;
+  } catch (error) {
+    console.error("Error resolving category:", error);
+    return null;
+  }
+}
+
+/**
  * Fetch products with optional filtering, sorting, and pagination
  */
 export async function getProducts(query: GetProductsQuery = {}) {
@@ -312,9 +343,15 @@ export async function getProducts(query: GetProductsQuery = {}) {
     // Build the filter object
     const filter: Record<string, unknown> = { isActive: true };
 
-    // Category filter
+    // Category filter — accept a slug or an ObjectId
     if (category) {
-      filter.category = category;
+      const categoryId = await resolveCategoryId(category);
+      if (categoryId === null) {
+        // Unknown category slug: no products match, return empty instead of
+        // throwing a CastError.
+        return [];
+      }
+      filter.category = categoryId;
     }
 
     // Search filter (searches name, tags and product code; exact code matches
@@ -398,8 +435,15 @@ export async function getProductsCount(query: Omit<GetProductsQuery, "page" | "l
 
     const filter: Record<string, unknown> = { isActive: true };
 
+    // Category filter — accept a slug or an ObjectId
     if (category) {
-      filter.category = category;
+      const categoryId = await resolveCategoryId(category);
+      if (categoryId === null) {
+        // Unknown category slug: no products match, count 0 instead of
+        // throwing a CastError.
+        return 0;
+      }
+      filter.category = categoryId;
     }
 
     if (search) {
@@ -465,9 +509,15 @@ export async function getRelatedProducts(
     const connected = await ensureConnection();
     if (!connected) return [];
 
+    const resolvedCategory = await resolveCategoryId(categoryId);
+    if (resolvedCategory === null) {
+      // Unknown category: no related products.
+      return [];
+    }
+
     const products = await Product.find({
       _id: { $ne: productId },
-      category: categoryId,
+      category: resolvedCategory,
       isActive: true,
     })
       .populate("category", "name slug")
